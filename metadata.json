@@ -1,0 +1,8 @@
+{
+  "name": "MENCARI MAKANAN",
+  "description": "Game edukasi interaktif bertema petualangan hutan mencari makanan sambil belajar kalimat transitif dan intransitif Bahasa Indonesia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

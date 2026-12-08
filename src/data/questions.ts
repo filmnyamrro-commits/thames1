@@ -1,0 +1,809 @@
+import { DifficultyLevel, FoodType, LevelConfig, Question } from '../types/game';
+
+export const FOOD_INFO: Record<FoodType, { name: string; colorClass: string }> = {
+  apel: { name: 'Apel Merah', colorClass: 'text-rose-600' },
+  pisang: { name: 'Pisang Manis', colorClass: 'text-amber-600' },
+  roti: { name: 'Roti Hangat', colorClass: 'text-orange-700' },
+  wortel: { name: 'Wortel Segar', colorClass: 'text-orange-600' },
+  anggur: { name: 'Anggur Ungu', colorClass: 'text-purple-600' },
+  semangka: { name: 'Semangka Segar', colorClass: 'text-emerald-600' },
+  jeruk: { name: 'Jeruk Manis', colorClass: 'text-amber-600' },
+  mangga: { name: 'Mangga Matang', colorClass: 'text-yellow-600' },
+  jagung: { name: 'Jagung Rebus', colorClass: 'text-amber-700' },
+  stroberi: { name: 'Stroberi Merah', colorClass: 'text-red-600' },
+  beri: { name: 'Beri Hutan', colorClass: 'text-rose-600' },
+};
+
+export const ALL_FOODS: FoodType[] = [
+  'apel',
+  'pisang',
+  'roti',
+  'wortel',
+  'anggur',
+  'semangka',
+  'jeruk',
+  'mangga',
+  'jagung',
+  'stroberi',
+];
+
+export const LEVEL_CONFIGS: Record<DifficultyLevel, LevelConfig> = {
+  easy: {
+    id: 'easy',
+    label: 'EASY (Mudah)',
+    subtitle: 'Hutan Cerah Pagi Hari',
+    timeLimitSeconds: 20,
+    totalChests: 10,
+    description:
+      'Waktu menjawab 20 detik per kotak. Soal dasar mengenal perbedaan kalimat transitif dan intransitif.',
+    backdropUrl: '/src/assets/images/forest_backdrop_easy_1795760997629.jpg',
+    themeTint: 'from-emerald-900/20 via-transparent to-emerald-950/35',
+    accentColor: 'emerald',
+  },
+  medium: {
+    id: 'medium',
+    label: 'MEDIUM (Sedang)',
+    subtitle: 'Lembah Sungai Zamrud',
+    timeLimitSeconds: 15,
+    totalChests: 10,
+    description:
+      'Waktu menjawab 15 detik per kotak. Melatih membedakan objek dengan keterangan tempat atau waktu.',
+    backdropUrl: '/src/assets/images/forest_backdrop_medium_1795760998925.jpg',
+    themeTint: 'from-teal-950/25 via-transparent to-emerald-950/45',
+    accentColor: 'amber',
+  },
+  hard: {
+    id: 'hard',
+    label: 'HARD (Sulit)',
+    subtitle: 'Rimba Senja Kunang-Kunang',
+    timeLimitSeconds: 10,
+    totalChests: 10,
+    description:
+      'Waktu menjawab 10 detik per kotak. Soal menantang seputar analisis objek, pelengkap, dan kalimat kompleks.',
+    backdropUrl: '/src/assets/images/forest_backdrop_hard_1795760998638.jpg',
+    themeTint: 'from-indigo-950/30 via-transparent to-stone-950/50',
+    accentColor: 'rose',
+  },
+};
+
+export const QUESTION_BANK: Question[] = [
+  // ========================
+  // LEVEL EASY (18 Questions)
+  // ========================
+  {
+    id: 'easy-1',
+    level: 'easy',
+    prompt: 'Manakah yang termasuk kalimat transitif?',
+    options: ['Adik tidur.', 'Burung terbang.', 'Ibu memasak nasi.', 'Ayah tersenyum.'],
+    correctIndex: 2,
+    explanation: 'Kata "memasak" membutuhkan objek yaitu "nasi", sehingga kalimat ini termasuk kalimat transitif.',
+  },
+  {
+    id: 'easy-2',
+    level: 'easy',
+    prompt: 'Kalimat "Kakak sedang membaca buku" termasuk jenis kalimat apa?',
+    options: ['Transitif', 'Intransitif', 'Kalimat tanya', 'Kalimat perintah'],
+    correctIndex: 0,
+    explanation: 'Kata kerja "membaca" memerlukan objek ("buku"), sehingga merupakan kalimat transitif.',
+  },
+  {
+    id: 'easy-3',
+    level: 'easy',
+    prompt: 'Manakah yang merupakan kalimat intransitif?',
+    options: [
+      'Ibu membeli sayur.',
+      'Adik menulis surat.',
+      'Kucing berlari.',
+      'Ayah memperbaiki sepeda.',
+    ],
+    correctIndex: 2,
+    explanation: 'Kalimat "Kucing berlari" sudah lengkap tanpa objek, sehingga termasuk kalimat intransitif.',
+  },
+  {
+    id: 'easy-4',
+    level: 'easy',
+    prompt: 'Kalimat "Adik tidur" adalah contoh kalimat intransitif karena ...',
+    options: [
+      'Memiliki dua subjek',
+      'Tidak membutuhkan objek',
+      'Menggunakan tanda seru',
+      'Memiliki objek di depan',
+    ],
+    correctIndex: 1,
+    explanation: 'Kalimat intransitif adalah kalimat yang kata kerjanya tidak membutuhkan objek.',
+  },
+  {
+    id: 'easy-5',
+    level: 'easy',
+    prompt: 'Manakah kalimat transitif di bawah ini?',
+    options: [
+      'Adik menangis.',
+      'Ayah mencuci mobil.',
+      'Nenek duduk.',
+      'Kupu-kupu terbang.',
+    ],
+    correctIndex: 1,
+    explanation: 'Predikat "mencuci" membutuhkan objek "mobil" agar maknanya lengkap.',
+  },
+  {
+    id: 'easy-6',
+    level: 'easy',
+    prompt: 'Kalimat "Ibu tersenyum" termasuk jenis kalimat ...',
+    options: ['Kalimat perintah', 'Kalimat tanya', 'Kalimat transitif', 'Kalimat intransitif'],
+    correctIndex: 3,
+    explanation: 'Kata kerja "tersenyum" tidak membutuhkan objek, jadi termasuk kalimat intransitif.',
+  },
+  {
+    id: 'easy-7',
+    level: 'easy',
+    prompt: 'Apa yang dibutuhkan oleh kalimat transitif agar maknanya lengkap?',
+    options: ['Objek', 'Tanda tanya', 'Kata seru', 'Angka'],
+    correctIndex: 0,
+    explanation: 'Kalimat transitif membutuhkan objek (sasaran dari tindakan kata kerja).',
+  },
+  {
+    id: 'easy-8',
+    level: 'easy',
+    prompt: 'Pilihlah kalimat yang TIDAK membutuhkan objek!',
+    options: [
+      'Budi menendang bola.',
+      'Siti menyiram bunga.',
+      'Ikan berenang.',
+      'Rina mengupas apel.',
+    ],
+    correctIndex: 2,
+    explanation: '"Ikan berenang" adalah kalimat intransitif karena "berenang" tidak membutuhkan objek.',
+  },
+  {
+    id: 'easy-9',
+    level: 'easy',
+    prompt: 'Dalam kalimat "Adik makan roti", kata "roti" berperan sebagai ...',
+    options: ['Subjek', 'Predikat', 'Objek', 'Kata sambung'],
+    correctIndex: 2,
+    explanation: '"Adik" adalah subjek, "makan" adalah predikat, dan "roti" adalah objeknya.',
+  },
+  {
+    id: 'easy-10',
+    level: 'easy',
+    prompt: 'Manakah kalimat berikut yang merupakan kalimat transitif?',
+    options: [
+      'Bayi itu tertawa.',
+      'Petani menanam padi.',
+      'Matahari terbit.',
+      'Air mengalir.',
+    ],
+    correctIndex: 1,
+    explanation: '"Petani menanam padi" memiliki objek "padi", sehingga termasuk kalimat transitif.',
+  },
+  {
+    id: 'easy-11',
+    level: 'easy',
+    prompt: 'Kalimat "Burung berkicau" termasuk kalimat intransitif karena ...',
+    options: [
+      'Kata kerjanya tidak memerlukan objek',
+      'Subjeknya berupa hewan',
+      'Kalimatnya sangat panjang',
+      'Memiliki objek "berkicau"',
+    ],
+    correctIndex: 0,
+    explanation: 'Kata kerja "berkicau" tidak membutuhkan objek, sehingga kalimat ini intransitif.',
+  },
+  {
+    id: 'easy-12',
+    level: 'easy',
+    prompt: 'Manakah pasangan yang keduanya adalah kalimat intransitif?',
+    options: [
+      'Ibu memasak nasi & Adik membaca buku',
+      'Adik tidur & Ibu tersenyum',
+      'Ayah mencuci mobil & Kakak menulis surat',
+      'Budi menendang bola & Kucing melompat',
+    ],
+    correctIndex: 1,
+    explanation: 'Baik "Adik tidur" maupun "Ibu tersenyum" tidak memiliki dan tidak membutuhkan objek.',
+  },
+  {
+    id: 'easy-13',
+    level: 'easy',
+    prompt: 'Kata kerja manakah yang biasanya membutuhkan objek?',
+    options: ['Tidur', 'Tersenyum', 'Membaca', 'Terbang'],
+    correctIndex: 2,
+    explanation: 'Kata "membaca" memerlukan objek (misalnya: membaca buku, membaca koran).',
+  },
+  {
+    id: 'easy-14',
+    level: 'easy',
+    prompt: 'Pilihlah kalimat intransitif yang benar!',
+    options: [
+      'Kakak menggambar pemandangan.',
+      'Nenek merajut syal.',
+      'Daun-daun berguguran.',
+      'Paman memetik mangga.',
+    ],
+    correctIndex: 2,
+    explanation: '"Daun-daun berguguran" tidak membutuhkan objek, sehingga merupakan kalimat intransitif.',
+  },
+  {
+    id: 'easy-15',
+    level: 'easy',
+    prompt: 'Kalimat "Dina menyapu halaman" termasuk kalimat ...',
+    options: ['Transitif', 'Intransitif', 'Ajakan', 'Larangan'],
+    correctIndex: 0,
+    explanation: 'Kata kerja "menyapu" membutuhkan objek "halaman", sehingga kalimat ini transitif.',
+  },
+  {
+    id: 'easy-16',
+    level: 'easy',
+    prompt: 'Lengkapilah kalimat transitif ini: "Ayah minum ..."',
+    options: ['tidur', 'kopi', 'berlari', 'terbang'],
+    correctIndex: 1,
+    explanation: 'Kata kerja "minum" membutuhkan objek benda yang bisa diminum, yaitu "kopi".',
+  },
+  {
+    id: 'easy-17',
+    level: 'easy',
+    prompt: 'Manakah kata kerja intransitif?',
+    options: ['Menulis', 'Memasak', 'Mencuci', 'Berjalan'],
+    correctIndex: 3,
+    explanation: 'Kata "berjalan" tidak memerlukan objek, berbeda dengan menulis, memasak, dan mencuci.',
+  },
+  {
+    id: 'easy-18',
+    level: 'easy',
+    prompt: 'Kalimat "Kakek bangun pagi" tidak memiliki objek. Jadi kalimat ini termasuk ...',
+    options: ['Transitif', 'Intransitif', 'Majemuk', 'Pasif'],
+    correctIndex: 1,
+    explanation: '"Bangun" adalah verba intransitif dan "pagi" adalah keterangan waktu, bukan objek.',
+  },
+
+  // ==========================
+  // LEVEL MEDIUM (18 Questions)
+  // ==========================
+  {
+    id: 'med-1',
+    level: 'medium',
+    prompt: 'Manakah yang termasuk kalimat intransitif meskipun kalimatnya panjang?',
+    options: [
+      'Ibu membeli buah di pasar.',
+      'Adik tidur nyenyak di kamarnya.',
+      'Ayah mengecat pagar rumah.',
+      'Kakak membawa tas sekolah.',
+    ],
+    correctIndex: 1,
+    explanation: '"Di kamarnya" adalah keterangan tempat dan "nyenyak" adalah keterangan cara, bukan objek. Jadi "Adik tidur nyenyak di kamarnya" adalah kalimat intransitif.',
+  },
+  {
+    id: 'med-2',
+    level: 'medium',
+    prompt: 'Pada kalimat "Ani bersepeda di taman", mengapa kalimat ini termasuk intransitif?',
+    options: [
+      'Karena "di taman" adalah objek',
+      'Karena "bersepeda" tidak membutuhkan objek',
+      'Karena Ani tidak membawa tas',
+      'Karena menggunakan kata depan "di"',
+    ],
+    correctIndex: 1,
+    explanation: 'Kata kerja berawalan ber- ("bersepeda") tidak memerlukan objek; "di taman" hanyalah keterangan tempat.',
+  },
+  {
+    id: 'med-3',
+    level: 'medium',
+    prompt: 'Pilihlah kalimat transitif yang tepat!',
+    options: [
+      'Adik menangis dengan keras.',
+      'Siswa-siswa berbaris di lapangan.',
+      'Rudi meminjam penggaris milik Budi.',
+      'Burung elang terbang tinggi di angkasa.',
+    ],
+    correctIndex: 2,
+    explanation: '"Meminjam" adalah verba transitif yang membutuhkan objek "penggaris milik Budi".',
+  },
+  {
+    id: 'med-4',
+    level: 'medium',
+    prompt: 'Kalimat "Sinta menyiram tanaman setiap sore" termasuk kalimat transitif. Manakah objeknya?',
+    options: ['Sinta', 'Menyiram', 'Tanaman', 'Setiap sore'],
+    correctIndex: 2,
+    explanation: '"Tanaman" adalah objek yang dikenai tindakan menyiram, sedangkan "setiap sore" adalah keterangan waktu.',
+  },
+  {
+    id: 'med-5',
+    level: 'medium',
+    prompt: 'Manakah kalimat berikut yang TIDAK memiliki objek?',
+    options: [
+      'Paman memanen jagung di kebun.',
+      'Keluarga kami berlibur ke pantai.',
+      'Ibu menjahit baju baru adik.',
+      'Koki membuat sup ayam hangat.',
+    ],
+    correctIndex: 1,
+    explanation: '"Berlibur" tidak memiliki objek; "ke pantai" adalah keterangan tempat tujuan.',
+  },
+  {
+    id: 'med-6',
+    level: 'medium',
+    prompt: 'Ubahlah kalimat intransitif "Adik membaca" agar menjadi kalimat transitif yang lengkap!',
+    options: [
+      'Adik membaca di kamar.',
+      'Adik membaca dengan cepat.',
+      'Adik membaca buku cerita.',
+      'Adik membaca sejak pagi.',
+    ],
+    correctIndex: 2,
+    explanation: 'Dengan menambahkan objek "buku cerita", makna kata kerja "membaca" menjadi lengkap sebagai kalimat transitif.',
+  },
+  {
+    id: 'med-7',
+    level: 'medium',
+    prompt: 'Kalimat "Hujan turun dengan deras sejak tadi malam" termasuk jenis kalimat ...',
+    options: ['Transitif', 'Intransitif', 'Perintah', 'Tanya'],
+    correctIndex: 1,
+    explanation: 'Kata kerja "turun" tidak membutuhkan objek; frasa lainnya adalah keterangan cara dan waktu.',
+  },
+  {
+    id: 'med-8',
+    level: 'medium',
+    prompt: 'Manakah kalimat transitif yang berpola Subjek - Predikat - Objek - Keterangan?',
+    options: [
+      'Ayah berangkat ke kantor pagi ini.',
+      'Ibu menggoreng ikan di dapur.',
+      'Adik bermain layang-layang.',
+      'Nenek tersenyum bahagia di teras.',
+    ],
+    correctIndex: 1,
+    explanation: 'Ibu (S) - menggoreng (P) - ikan (O) - di dapur (Keterangan tempat).',
+  },
+  {
+    id: 'med-9',
+    level: 'medium',
+    prompt: 'Perhatikan kalimat: "Lani mencuci piring di dapur." Kata "di dapur" berfungsi sebagai ...',
+    options: ['Subjek', 'Predikat', 'Objek', 'Keterangan tempat'],
+    correctIndex: 3,
+    explanation: 'Objeknya adalah "piring", sedangkan "di dapur" adalah keterangan tempat.',
+  },
+  {
+    id: 'med-10',
+    level: 'medium',
+    prompt: 'Manakah kata kerja yang membentuk kalimat intransitif?',
+    options: ['Mengambil', 'Melempar', 'Terjatuh', 'Menutup'],
+    correctIndex: 2,
+    explanation: 'Kata kerja berimbuhan ter- seperti "terjatuh" bersifat intransitif karena tidak membutuhkan objek.',
+  },
+  {
+    id: 'med-11',
+    level: 'medium',
+    prompt: 'Kalimat manakah yang masih terasa belum lengkap karena kehilangan objek?',
+    options: [
+      'Tono mengantuk di kelas.',
+      'Dewi menaruh di atas meja.',
+      'Beni pulang dari sekolah.',
+      'Rani duduk di kursi kayu.',
+    ],
+    correctIndex: 1,
+    explanation: '"Dewi menaruh di atas meja" terasa menggantung karena verba transitif "menaruh" membutuhkan objek (misal: menaruh buku).',
+  },
+  {
+    id: 'med-12',
+    level: 'medium',
+    prompt: 'Manakah kelompok kalimat yang semuanya adalah kalimat transitif?',
+    options: [
+      'Adik tidur & Kakak belajar',
+      'Ibu membuat kue & Ayah membaca koran',
+      'Burung terbang & Ikan berenang',
+      'Dina berjalan & Siska melompat',
+    ],
+    correctIndex: 1,
+    explanation: '"Membuat kue" dan "membaca koran" sama-sama memiliki objek yang jelas.',
+  },
+  {
+    id: 'med-13',
+    level: 'medium',
+    prompt: 'Dalam kalimat "Kucing itu mengejar tikus kecil", kata kerja transitifnya adalah ...',
+    options: ['Kucing itu', 'Mengejar', 'Tikus', 'Kecil'],
+    correctIndex: 1,
+    explanation: '"Mengejar" adalah predikat berupa kata kerja transitif yang membutuhkan objek "tikus kecil".',
+  },
+  {
+    id: 'med-14',
+    level: 'medium',
+    prompt: 'Kalimat "Semua murid berdiri saat guru masuk" termasuk kalimat ...',
+    options: ['Transitif berobjek', 'Intransitif', 'Pasif', 'Majemuk bertingkat berobjek'],
+    correctIndex: 1,
+    explanation: 'Kata kerja "berdiri" dan "masuk" tidak membutuhkan objek, jadi kalimat tersebut intransitif.',
+  },
+  {
+    id: 'med-15',
+    level: 'medium',
+    prompt: 'Manakah kalimat intransitif yang memiliki keterangan waktu?',
+    options: [
+      'Bima menyapu lantai pagi ini.',
+      'Sari menanam bunga tadi sore.',
+      'Kakek berolahraga setiap pagi.',
+      'Tia memotong kertas kemarin.',
+    ],
+    correctIndex: 2,
+    explanation: '"Kakek berolahraga setiap pagi" tidak memiliki objek; "setiap pagi" adalah keterangan waktu.',
+  },
+  {
+    id: 'med-16',
+    level: 'medium',
+    prompt: 'Mengapa kalimat "Ayah menulis surat untuk nenek" disebut kalimat transitif?',
+    options: [
+      'Karena ada kata "untuk nenek"',
+      'Karena memiliki subjek Ayah',
+      'Karena kata "menulis" memerlukan objek "surat"',
+      'Karena kalimatnya diakhiri tanda titik',
+    ],
+    correctIndex: 2,
+    explanation: 'Kata kerja "menulis" memiliki objek "surat", sehingga kalimat ini transitif.',
+  },
+  {
+    id: 'med-17',
+    level: 'medium',
+    prompt: 'Pilih kalimat yang predikatnya merupakan verba intransitif!',
+    options: [
+      'Rama mengantar adiknya.',
+      'Susi meniup lilin ulang tahun.',
+      'Angin bertiup sepoi-sepoi.',
+      'Pak Tani memikul keranjang.',
+    ],
+    correctIndex: 2,
+    explanation: '"Bertiup" adalah verba intransitif; "sepoi-sepoi" menjelaskan cara angin bertiup, bukan objek.',
+  },
+  {
+    id: 'med-18',
+    level: 'medium',
+    prompt: 'Lengkapilah kalimat berikut dengan objek yang tepat: "Petualang hutan menemukan ..."',
+    options: ['di bawah pohon', 'kotak harta karun', 'dengan sangat cepat', 'pada siang hari'],
+    correctIndex: 1,
+    explanation: '"Kotak harta karun" adalah frasa benda yang tepat mengisi posisi objek bagi kata "menemukan".',
+  },
+
+  // ========================
+  // LEVEL HARD (18 Questions)
+  // ========================
+  {
+    id: 'hard-1',
+    level: 'hard',
+    prompt: 'Dalam kalimat "Rina memetik buah mangga matang di kebun belakang", manakah yang merupakan OBJEK?',
+    options: ['Rina', 'Memetik buah', 'Buah mangga matang', 'Di kebun belakang'],
+    correctIndex: 2,
+    explanation: 'Keseluruhan frasa benda "buah mangga matang" menjadi objek yang dikenai tindakan memetik.',
+  },
+  {
+    id: 'hard-2',
+    level: 'hard',
+    prompt: 'Manakah perbedaan utama antara "Ayah menjual buah" dan "Ayah berjualan buah"?',
+    options: [
+      'Keduanya kalimat intransitif',
+      '"Menjual buah" transitif berobjek, sedangkan "berjualan buah" intransitif berpelengkap',
+      '"Berjualan buah" bisa diubah menjadi pasif "buah diberjualkan"',
+      'Keduanya tidak membutuhkan kata benda',
+    ],
+    correctIndex: 1,
+    explanation: '"Menjual" (transitif) memiliki objek yang bisa dipasifkan ("Buah dijual ayah"), sedangkan "berjualan" (intransitif) diikuti pelengkap yang tidak dapat dipasifkan.',
+  },
+  {
+    id: 'hard-3',
+    level: 'hard',
+    prompt: 'Salah satu ciri kalimat transitif adalah dapat diubah menjadi kalimat pasif. Manakah yang BISA dipasifkan?',
+    options: [
+      'Adik menangis semalaman.',
+      'Ibu menyeduh teh hangat.',
+      'Burung merpati terbang rendah.',
+      'Paman berkunjung ke rumah.',
+    ],
+    correctIndex: 1,
+    explanation: '"Ibu menyeduh teh hangat" bisa dipasifkan menjadi "Teh hangat diseduh ibu", bukti bahwa kalimat ini transitif.',
+  },
+  {
+    id: 'hard-4',
+    level: 'hard',
+    prompt: 'Perhatikan kalimat: "Di tepi sungai, seekor rusa minum air jernih." Manakah objek dalam kalimat tersebut?',
+    options: ['Di tepi sungai', 'Seekor rusa', 'Air jernih', 'Minum air'],
+    correctIndex: 2,
+    explanation: 'Meskipun keterangan tempat diletakkan di awal, subjeknya tetap "seekor rusa", predikat "minum", dan objeknya "air jernih".',
+  },
+  {
+    id: 'hard-5',
+    level: 'hard',
+    prompt: 'Manakah kalimat berikut yang merupakan kalimat INTRANSITIF?',
+    options: [
+      'Koki menaburkan garam ke dalam sup.',
+      'Para siswa menyanyikan lagu wajib.',
+      'Pesawat itu mendarat dengan mulus di landasan.',
+      'Adik merapikan mainannya sendiri.',
+    ],
+    correctIndex: 2,
+    explanation: '"Mendarat" tidak membutuhkan objek; "dengan mulus" dan "di landasan" adalah keterangan cara dan tempat.',
+  },
+  {
+    id: 'hard-6',
+    level: 'hard',
+    prompt: 'Pada kalimat "Nenek membacakan dongeng untuk cucunya", kata apakah yang langsung menjadi objek?',
+    options: ['Nenek', 'Membacakan', 'Dongeng', 'Untuk cucunya'],
+    correctIndex: 2,
+    explanation: '"Dongeng" adalah objek kalimat, sedangkan "untuk cucunya" berperan sebagai keterangan tujuan/penerima.',
+  },
+  {
+    id: 'hard-7',
+    level: 'hard',
+    prompt: 'Manakah kalimat yang mengandung verba transitif TETAPI salah karena objeknya dihilangkan?',
+    options: [
+      'Kakak berenang di kolam renang.',
+      'Ayah meletakkan di atas meja ruang tamu.',
+      'Adik tertidur pulas di sofa.',
+      'Ibu tersenyum manis kepada tamu.',
+    ],
+    correctIndex: 1,
+    explanation: 'Verba transitif "meletakkan" wajib memiliki objek sebelum keterangan tempat "di atas meja ruang tamu".',
+  },
+  {
+    id: 'hard-8',
+    level: 'hard',
+    prompt: 'Kalimat "Pemburu itu kehilangan jejak di tengah hutan" memiliki unsur "jejak" setelah predikat. Apa fungsi "jejak"?',
+    options: [
+      'Objek kalimat transitif aktif',
+      'Pelengkap kalimat intransitif',
+      'Subjek kedua',
+      'Keterangan tempat',
+    ],
+    correctIndex: 1,
+    explanation: 'Verba berimbuhan ke-an seperti "kehilangan" bersifat intransitif; kata "jejak" berfungsi sebagai pelengkap karena tidak dapat dipasifkan (*Jejak dikehilangan).',
+  },
+  {
+    id: 'hard-9',
+    level: 'hard',
+    prompt: 'Pilihlah kalimat transitif yang memiliki DUA keterangan sekaligus!',
+    options: [
+      'Adik tidur nyenyak di kamar pada malam hari.',
+      'Ibu memotong sayuran segar di dapur dengan hati-hati.',
+      'Burung berkicau merdu di dahan pohon setiap pagi.',
+      'Ayah berjalan santai di taman kota.',
+    ],
+    correctIndex: 1,
+    explanation: 'Ibu (S) - memotong (P) - sayuran segar (O) - di dapur (K. tempat) - dengan hati-hati (K. cara).',
+  },
+  {
+    id: 'hard-10',
+    level: 'hard',
+    prompt: 'Manakah kalimat yang pola strukturnya adalah Keterangan - Subjek - Predikat - Objek?',
+    options: [
+      'Setiap pagi ibu menyapu halaman rumah.',
+      'Ibu menyapu halaman rumah setiap pagi.',
+      'Setiap pagi adik berlari di lapangan.',
+      'Halaman rumah disapu oleh ibu setiap pagi.',
+    ],
+    correctIndex: 0,
+    explanation: '"Setiap pagi" (K) - "ibu" (S) - "menyapu" (P) - "halaman rumah" (O).',
+  },
+  {
+    id: 'hard-11',
+    level: 'hard',
+    prompt: 'Jika kalimat "Kakak menulis puisi indah" diubah ke bentuk pasif untuk menguji objeknya, bentuk yang tepat adalah ...',
+    options: [
+      'Puisi indah ditulis oleh kakak.',
+      'Kakak ditulis oleh puisi indah.',
+      'Puisi indah menulis kakak.',
+      'Menulis puisi indah oleh kakak.',
+    ],
+    correctIndex: 0,
+    explanation: 'Objek "puisi indah" berpindah menjadi subjek pada kalimat pasif "Puisi indah ditulis oleh kakak".',
+  },
+  {
+    id: 'hard-12',
+    level: 'hard',
+    prompt: 'Manakah verba yang dapat berfungsi sebagai transitif jika diberi imbuhan me-kan, tetapi intransitif pada bentuk ber-?',
+    options: ['Tidur', 'Bicara (berbicara / membicarakan)', 'Jatuh', 'Duduk'],
+    correctIndex: 1,
+    explanation: '"Berbicara" bersifat intransitif ("Ia berbicara lantang"), sedangkan "membicarakan" bersifat transitif ("Mereka membicarakan rencana liburan").',
+  },
+  {
+    id: 'hard-13',
+    level: 'hard',
+    prompt: 'Analisislah kalimat: "Meskipun hujan lebat, nelayan tetap mendayung perahu." Jenis klausa kedua adalah ...',
+    options: [
+      'Klausa intransitif karena ada kata "tetap"',
+      'Klausa transitif dengan objek "perahu"',
+      'Klausa pasif tanpa subjek',
+      'Klausa tanya tidak langsung',
+    ],
+    correctIndex: 1,
+    explanation: 'Pada klausa "nelayan tetap mendayung perahu", kata kerja "mendayung" memerlukan objek "perahu".',
+  },
+  {
+    id: 'hard-14',
+    level: 'hard',
+    prompt: 'Manakah kalimat yang BUKAN merupakan kalimat transitif?',
+    options: [
+      'Tukang kayu menggergaji papan jati.',
+      'Anak-anak bermain kejar-kejaran di halaman.',
+      'Dokter memeriksa pasien dengan teliti.',
+      'Penjaga hutan menutup pintu gerbang.',
+    ],
+    correctIndex: 1,
+    explanation: '"Bermain kejar-kejaran" adalah predikat intransitif berpelengkap, tidak dapat dipasifkan.',
+  },
+  {
+    id: 'hard-15',
+    level: 'hard',
+    prompt: 'Pada kalimat "Pak Budi membelikan putrinya sepeda baru", manakah yang menjadi objek langsung (penderita)?',
+    options: ['Pak Budi', 'Putrinya', 'Sepeda baru', 'Membelikan'],
+    correctIndex: 1,
+    explanation: 'Dalam kalimat dwitransitif berimbuhan -kan ("membelikan"), unsur tepat di belakang predikat ("putrinya") adalah objek, sedangkan "sepeda baru" adalah pelengkap.',
+  },
+  {
+    id: 'hard-16',
+    level: 'hard',
+    prompt: 'Manakah pasangan kalimat yang terdiri dari 1 kalimat transitif dan 1 kalimat intransitif?',
+    options: [
+      'Sita menyiram mawar & Beni menendang bola',
+      'Sita tertawa riang & Beni menangis sedih',
+      'Sita menyapu lantai & Beni beristirahat di bangku',
+      'Sita makan pisang & Beni minum susu',
+    ],
+    correctIndex: 2,
+    explanation: '"Sita menyapu lantai" adalah transitif (objek: lantai), sedangkan "Beni beristirahat di bangku" adalah intransitif.',
+  },
+  {
+    id: 'hard-17',
+    level: 'hard',
+    prompt: 'Kalimat "Air sungai meluap setelah hujan deras mengguyur desa" terdiri atas ...',
+    options: [
+      'Dua klausa intransitif',
+      'Klausa pertama intransitif, klausa kedua transitif',
+      'Klausa pertama transitif, klausa kedua intransitif',
+      'Dua klausa transitif',
+    ],
+    correctIndex: 1,
+    explanation: '"Air sungai meluap" adalah intransitif (tanpa objek), sedangkan "hujan deras mengguyur desa" adalah transitif (objek: desa).',
+  },
+  {
+    id: 'hard-18',
+    level: 'hard',
+    prompt: 'Manakah kalimat transitif yang objeknya berupa frasa panjang?',
+    options: [
+      'Kancil berlari secepat kilat di hutan belantara.',
+      'Petualang itu menemukan buah apel merah yang sangat segar.',
+      'Bunga anggrek mekar dengan indah pada pagi hari.',
+      'Semua kelinci melompat masuk ke dalam lubang tanah.',
+    ],
+    correctIndex: 1,
+    explanation: 'Objek yang ditemukan oleh petualang adalah frasa benda panjang: "buah apel merah yang sangat segar".',
+  },
+];
+
+export function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function getQuestionsForLevel(level: DifficultyLevel, count = 10): Question[] {
+  const pool = QUESTION_BANK.filter((q) => q.level === level);
+  return shuffleArray(pool).slice(0, count);
+}
+
+export function calculateFruitBonus(timeLeft: number, timeLimitSeconds: number): 1 | 2 | 3 {
+  if (timeLeft <= 0) return 1;
+  const ratio = timeLeft / timeLimitSeconds;
+  if (ratio > 0.66) return 3;
+  if (ratio > 0.33) return 2;
+  return 1;
+}
+
+export const REWARD_TIERS = [
+  {
+    id: 'gold' as const,
+    title: 'Piala Emas Penjelajah Legendaris',
+    badgeTitle: 'Raja Hutan Y4 Thames',
+    description:
+      'Luar biasa! Kamu sangat cepat dan menguasai kalimat transitif serta intransitif dengan sempurna.',
+    minPoints: 24,
+    maxPoints: 30,
+  },
+  {
+    id: 'silver' as const,
+    title: 'Medali Perak Penjaga Hutan',
+    badgeTitle: 'Juara Rimba Y4 Thames',
+    description:
+      'Hebat sekali! Kecepatan dan ketelitianmu membawamu pulang dengan keranjang penuh buah.',
+    minPoints: 16,
+    maxPoints: 23,
+  },
+  {
+    id: 'bronze' as const,
+    title: 'Lencana Kompas Perunggu',
+    badgeTitle: 'Petualang Tangguh Y4 Thames',
+    description:
+      'Bagus! Kamu berhasil mengumpulkan banyak buah. Jawab lebih cepat lagi untuk meraih medali perak atau emas!',
+    minPoints: 9,
+    maxPoints: 15,
+  },
+  {
+    id: 'sprout' as const,
+    title: 'Piagam Tunas Penjelajah Muda',
+    badgeTitle: 'Penjelajah Pemula Y4 Thames',
+    description:
+      'Usaha yang baik! Terus berlatih membedakan objek dalam kalimat agar poinmu semakin tinggi.',
+    minPoints: 1,
+    maxPoints: 8,
+  },
+  {
+    id: 'seed' as const,
+    title: 'Bibit Pohon Harapan',
+    badgeTitle: 'Semangat Belajar Y4 Thames',
+    description:
+      'Jangan menyerah! Ayo baca lagi perbedaan kalimat transitif dan intransitif lalu coba petualangan baru.',
+    minPoints: 0,
+    maxPoints: 0,
+  },
+];
+
+export function getRewardForPoints(points: number) {
+  if (points >= REWARD_TIERS[0].minPoints) {
+    return REWARD_TIERS[0];
+  }
+  return (
+    REWARD_TIERS.find((tier) => points >= tier.minPoints && points <= tier.maxPoints) ??
+    REWARD_TIERS[REWARD_TIERS.length - 1]
+  );
+}
+
+export function getQuestionHint(question: Question): string {
+  const p = question.prompt.toLowerCase();
+
+  if (question.id === 'easy-4' || question.id === 'easy-11') {
+    return 'Ingat: ciri utama kalimat intransitif adalah kata kerjanya tidak membutuhkan objek.';
+  }
+  if (question.id === 'easy-7') {
+    return 'Kata kerja transitif selalu memerlukan sasaran tindakan agar kalimatnya lengkap.';
+  }
+  if (question.id === 'easy-9') {
+    return 'Cari tahu siapa pelakunya (Subjek), apa tindakannya (Predikat), dan benda yang dimakan (Objek).';
+  }
+  if (question.id === 'easy-16') {
+    return 'Pilih kata benda yang bisa diminum agar menjadi objek yang tepat!';
+  }
+  if (question.id === 'med-6' || question.id === 'med-18') {
+    return 'Objek harus berupa kata atau frasa benda (apa yang dibaca atau ditemukan), bukan keterangan tempat atau waktu.';
+  }
+  if (question.id === 'med-11' || question.id === 'hard-7') {
+    return 'Cari kalimat yang terasa terpotong karena kata kerjanya langsung disambung tempat tanpa menyebutkan bendanya.';
+  }
+  if (question.id === 'hard-15') {
+    return 'Pada kata kerja dwitransitif berimbuhan -kan, unsur yang berada tepat di belakang kata kerja adalah objek langsungnya.';
+  }
+  if (p.includes('pasif') || p.includes('dipasifkan')) {
+    return 'Kalimat transitif bisa diubah menjadi pasif: objek pindah ke depan dan kata kerjanya memakai awalan di-.';
+  }
+  if (
+    question.id === 'hard-2' ||
+    question.id === 'hard-8' ||
+    question.id === 'hard-12' ||
+    question.id === 'hard-14' ||
+    question.id === 'med-10'
+  ) {
+    return 'Kata kerja berimbuhan ber-, ter-, atau ke-an umumnya bersifat intransitif dan tidak bisa diubah menjadi pasif (di-).';
+  }
+  if (p.includes('pola') || p.includes('dua keterangan')) {
+    return 'Periksa urutan unsurnya: Subjek (pelaku), Predikat (tindakan), Objek (benda sasaran), dan Keterangan (tempat/waktu/cara).';
+  }
+  if (
+    question.id === 'med-1' ||
+    question.id === 'med-2' ||
+    question.id === 'med-9' ||
+    question.id === 'med-15'
+  ) {
+    return 'Kata yang diawali "di", "ke", atau penunjuk waktu ("pagi", "sore") adalah Keterangan, bukan Objek!';
+  }
+  if (p.includes('intransitif') || p.includes('tidak membutuhkan objek') || p.includes('tidak memiliki objek')) {
+    return 'Cari kalimat atau kata kerja yang sudah bermakna utuh tanpa memerlukan objek setelahnya.';
+  }
+  if (p.includes('objek')) {
+    return 'Objek adalah benda atau sesuatu yang langsung dikenai tindakan oleh kata kerja (menjawab pertanyaan "apa" atau "siapa").';
+  }
+  return 'Kalimat transitif selalu memiliki objek setelah kata kerja, sedangkan kalimat intransitif tidak membutuhkan objek.';
+}
