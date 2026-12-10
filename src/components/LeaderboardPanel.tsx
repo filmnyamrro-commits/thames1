@@ -14,7 +14,7 @@ interface LeaderboardPanelProps {
 }
 
 const GRADE_FILTERS: Array<'all' | GradeLevel> = ['all', 1, 2, 3, 4, 5, 6];
-const LEVEL_FILTERS: Array<'all' | DifficultyLevel> = ['all', 'easy', 'medium', 'hard'];
+const LEVEL_FILTERS: Array<'all' | DifficultyLevel> = ['all', 'easy', 'medium', 'hard', 'extreme'];
 
 export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   entries,

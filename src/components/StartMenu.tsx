@@ -442,7 +442,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                   </li>
                   <li>
                     Pilih tingkat kesulitan hutan: <strong>EASY</strong> (20 detik),{' '}
-                    <strong>MEDIUM</strong> (15 detik), atau <strong>HARD</strong> (10 detik).
+                    <strong>MEDIUM</strong> (15 detik), <strong>HARD</strong> (10 detik), atau{' '}
+                    <strong>EXTREME</strong> (7 detik).
                   </li>
                   <li>
                     Klik <strong>kotak harta karun</strong> yang tersebar di hutan dan jawab soal

@@ -64,6 +64,18 @@ export const LEVEL_CONFIGS: Record<DifficultyLevel, LevelConfig> = {
     themeTint: 'from-indigo-950/30 via-transparent to-stone-950/50',
     accentColor: 'rose',
   },
+  extreme: {
+    id: 'extreme',
+    label: 'EXTREME (Ekstrem)',
+    subtitle: 'Rimba Badai Petir Purba',
+    timeLimitSeconds: 7,
+    totalChests: 10,
+    description:
+      'Waktu super cepat 7 detik per kotak! Soal tingkat tinggi tentang objek vs pelengkap, bentuk pasif, dan struktur SPOK.',
+    backdropUrl: '/src/assets/images/forest_backdrop_extreme_1796864085873.jpg',
+    themeTint: 'from-purple-950/35 via-transparent to-stone-950/55',
+    accentColor: 'purple',
+  },
 };
 
 export const QUESTION_BANK: Question[] = [
@@ -670,6 +682,229 @@ export const QUESTION_BANK: Question[] = [
     correctIndex: 1,
     explanation: 'Objek yang ditemukan oleh petualang adalah frasa benda panjang: "buah apel merah yang sangat segar".',
   },
+
+  // ========================
+  // LEVEL EXTREME (18 Questions)
+  // ========================
+  {
+    id: 'extreme-1',
+    level: 'extreme',
+    prompt: 'Kalimat mana yang TIDAK dapat diubah menjadi kalimat pasif berawalan di-?',
+    options: [
+      'Ibu menyiram bunga mawar di taman.',
+      'Adik bermain layang-layang di lapangan.',
+      'Petani menanam jagung di ladang.',
+      'Koki menggoreng tahu di dapur.',
+    ],
+    correctIndex: 1,
+    explanation: '"Bermain" berimbuhan ber- (intransitif berpelengkap), sehingga kalimatnya tidak dapat dipasifkan dengan awalan di-.',
+  },
+  {
+    id: 'extreme-2',
+    level: 'extreme',
+    prompt: 'Pada kalimat "Paman membawakan nenek oleh-oleh khas daerah", unsur yang berperan sebagai objek adalah ...',
+    options: ['Paman', 'membawakan', 'nenek', 'khas daerah'],
+    correctIndex: 2,
+    explanation: 'Pada kata kerja dwitransitif berimbuhan -kan ("membawakan"), unsur tepat di belakang kata kerja ("nenek") adalah objek.',
+  },
+  {
+    id: 'extreme-3',
+    level: 'extreme',
+    prompt: 'Mengapa kata "topi merah" dalam kalimat "Rudi bertopi merah setiap hari Senin" BUKAN merupakan objek?',
+    options: [
+      'Karena terletak di awal kalimat',
+      'Karena "bertopi" adalah kata kerja intransitif sehingga "topi merah" berstatus pelengkap',
+      'Karena kata "merah" adalah kata kerja transitif',
+      'Karena kalimat tersebut tidak memiliki subjek',
+    ],
+    correctIndex: 1,
+    explanation: 'Verba berimbuhan ber- bersifat intransitif; kata benda yang mengikutinya berfungsi sebagai pelengkap, bukan objek.',
+  },
+  {
+    id: 'extreme-4',
+    level: 'extreme',
+    prompt: 'Manakah kalimat transitif dengan kata kerja berimbuhan me-i yang memiliki objek tepat?',
+    options: [
+      'Adik bernyanyi riang di teras.',
+      'Air sungai mengalir deras menuju laut.',
+      'Siswa kelas empat mengunjungi museum sejarah.',
+      'Daun-daun kering berguguran tertiup angin.',
+    ],
+    correctIndex: 2,
+    explanation: 'Kata kerja "mengunjungi" adalah verba transitif berimbuhan me-i yang membutuhkan objek yaitu "museum sejarah".',
+  },
+  {
+    id: 'extreme-5',
+    level: 'extreme',
+    prompt: 'Kalimat "Anak-anak berseragam pramuka itu berbaris dengan rapi di halaman" termasuk intransitif karena ...',
+    options: [
+      'Kata kerja "berbaris" tidak memerlukan objek, hanya diikuti keterangan cara dan tempat',
+      'Memiliki subjek yang terlalu panjang',
+      'Kata "halaman" merupakan objek tempat',
+      'Frasa "dengan rapi" menjadi objek',
+    ],
+    correctIndex: 0,
+    explanation: 'Predikat "berbaris" tidak membutuhkan objek; "dengan rapi" adalah keterangan cara dan "di halaman" adalah keterangan tempat.',
+  },
+  {
+    id: 'extreme-6',
+    level: 'extreme',
+    prompt: 'Pasangan kalimat mana yang memakai kata dasar sama, tetapi kalimat pertama intransitif dan kalimat kedua transitif?',
+    options: [
+      'Beni tidur di kamar. / Beni mengantuk di kelas.',
+      'Ibu memotong roti. / Ibu memasak sayur.',
+      'Rani bernyanyi merdu di panggung. / Rani menyanyikan lagu daerah.',
+      'Kakak membaca koran. / Kakak menulis puisi.',
+    ],
+    correctIndex: 2,
+    explanation: '"Bernyanyi" bersifat intransitif tanpa objek, sedangkan "menyanyikan" bersifat transitif dengan objek "lagu daerah".',
+  },
+  {
+    id: 'extreme-7',
+    level: 'extreme',
+    prompt: 'Kalimat "Petani itu kehujanan di tengah sawah tadi sore" termasuk jenis kalimat ...',
+    options: [
+      'Transitif karena memiliki objek "tengah sawah"',
+      'Transitif karena dilengkapi keterangan "tadi sore"',
+      'Intransitif karena kata kerja "kehujanan" tidak memerlukan objek',
+      'Aktif transitif berobjek ganda',
+    ],
+    correctIndex: 2,
+    explanation: 'Verba berimbuhan ke-an ("kehujanan") menyatakan keadaan yang dialami subjek dan tidak memerlukan objek (intransitif).',
+  },
+  {
+    id: 'extreme-8',
+    level: 'extreme',
+    prompt: 'Kalimat majemuk "Ibu menanak nasi di dapur, sedangkan adik tertidur pulas di ruang tamu" tersusun atas ...',
+    options: [
+      'Klausa pertama transitif, klausa kedua intransitif',
+      'Klausa pertama intransitif, klausa kedua transitif',
+      'Kedua klausa bersifat transitif',
+      'Kedua klausa bersifat intransitif',
+    ],
+    correctIndex: 0,
+    explanation: '"Ibu menanak nasi" memiliki objek ("nasi") sehingga transitif, sedangkan "adik tertidur pulas" tidak berobjek (intransitif).',
+  },
+  {
+    id: 'extreme-9',
+    level: 'extreme',
+    prompt: 'Manakah kalimat yang berpola lengkap S - P (Transitif) - O - Keterangan Alat?',
+    options: [
+      'Ayah duduk santai dengan secangkir teh.',
+      'Ayah memotong dahan pohon di kebun belakang.',
+      'Ayah berangkat bekerja pada pagi hari.',
+      'Ayah memotong dahan pohon dengan gergaji.',
+    ],
+    correctIndex: 3,
+    explanation: 'S = Ayah, P = memotong (transitif), O = dahan pohon, dan Keterangan Alat = dengan gergaji.',
+  },
+  {
+    id: 'extreme-10',
+    level: 'extreme',
+    prompt: 'Manakah kalimat intransitif yang predikatnya menyatakan kejadian tidak sengaja?',
+    options: [
+      'Dina menutup jendela kamar sebelum tidur.',
+      'Gelas kaca itu terjatuh dari meja makan.',
+      'Raka mengangkat kotak kayu ke gudang.',
+      'Kucing hitam mengejar tikus di dapur.',
+    ],
+    correctIndex: 1,
+    explanation: '"Gelas kaca itu terjatuh dari meja makan" memakai verba berimbuhan ter- ("terjatuh") tanpa objek dan bermakna tidak sengaja.',
+  },
+  {
+    id: 'extreme-11',
+    level: 'extreme',
+    prompt: 'Kalimat pasif "Surat izin itu ditulis oleh ayah tadi malam" berasal dari kalimat aktif transitif dengan objek ...',
+    options: ['ayah', 'tadi malam', 'surat izin itu', 'ditulis'],
+    correctIndex: 2,
+    explanation: 'Subjek pada kalimat pasif ("surat izin itu") berasal dari unsur objek pada kalimat aktifnya ("Ayah menulis surat izin itu tadi malam").',
+  },
+  {
+    id: 'extreme-12',
+    level: 'extreme',
+    prompt: 'Kalimat "Kupu-kupu berwarna-warni beterbangan di atas bunga melati" tergolong kalimat ...',
+    options: [
+      'Transitif karena menyebutkan "bunga melati"',
+      'Intransitif karena "beterbangan" tidak berobjek dan hanya diikuti keterangan tempat',
+      'Transitif karena subjeknya "kupu-kupu"',
+      'Pasif karena predikatnya berimbuhan ber-',
+    ],
+    correctIndex: 1,
+    explanation: '"Beterbangan" adalah verba intransitif, dan "di atas bunga melati" berfungsi sebagai keterangan tempat, bukan objek.',
+  },
+  {
+    id: 'extreme-13',
+    level: 'extreme',
+    prompt: 'Manakah kalimat yang TIDAK lengkap karena kata kerja transitifnya kehilangan objek?',
+    options: [
+      'Burung berkicau merdu di puncak cemara.',
+      'Ibu menggoreng pisang kepok di dapur.',
+      'Adik meletakkan dengan hati-hati di atas meja.',
+      'Semua siswa berolahraga di lapangan sekolah.',
+    ],
+    correctIndex: 2,
+    explanation: 'Kata kerja "meletakkan" bersifat transitif dan wajib diikuti objek (benda apa yang diletakkan).',
+  },
+  {
+    id: 'extreme-14',
+    level: 'extreme',
+    prompt: 'Pada kalimat "Penjaga hutan menemukan jejak kaki harimau sumatra di tepi sungai", unsur objeknya adalah ...',
+    options: [
+      'Penjaga hutan',
+      'jejak kaki harimau sumatra',
+      'di tepi sungai',
+      'harimau sumatra di tepi sungai',
+    ],
+    correctIndex: 1,
+    explanation: 'Frasa benda "jejak kaki harimau sumatra" menjawab pertanyaan "menemukan apa?", sedangkan "di tepi sungai" adalah keterangan tempat.',
+  },
+  {
+    id: 'extreme-15',
+    level: 'extreme',
+    prompt: 'Kalimat transitif "Nelayan itu menambatkan perahu kayu di dermaga" jika diubah ke bentuk pasif yang tepat menjadi ...',
+    options: [
+      'Perahu kayu bertambat nelayan di dermaga.',
+      'Di dermaga nelayan menambatkan dengan perahu.',
+      'Nelayan ditambatkan perahu kayu di dermaga.',
+      'Perahu kayu ditambatkan oleh nelayan itu di dermaga.',
+    ],
+    correctIndex: 3,
+    explanation: 'Objek "perahu kayu" menempati posisi subjek dan predikat "menambatkan" berubah menjadi "ditambatkan".',
+  },
+  {
+    id: 'extreme-16',
+    level: 'extreme',
+    prompt: 'Perhatikan: "Nenek bercerita dongeng kancil sebelum tidur." Unsur "dongeng kancil" berperan sebagai ...',
+    options: [
+      'Pelengkap karena predikatnya "bercerita" (intransitif berimbuhan ber-)',
+      'Objek langsung karena dapat dipasifkan',
+      'Subjek kedua dalam kalimat majemuk',
+      'Keterangan waktu sebelum tidur',
+    ],
+    correctIndex: 0,
+    explanation: '"Bercerita" merupakan verba intransitif berimbuhan ber- sehingga "dongeng kancil" berstatus pelengkap, bukan objek.',
+  },
+  {
+    id: 'extreme-17',
+    level: 'extreme',
+    prompt: 'Pada kalimat "Kakak mengirimi sahabatnya kartu pos bergambar hutan", unsur yang merupakan objek langsung adalah ...',
+    options: ['Kakak', 'sahabatnya', 'kartu pos', 'bergambar hutan'],
+    correctIndex: 1,
+    explanation: 'Pada kata kerja dwitransitif berimbuhan -i ("mengirimi"), unsur yang langsung berada di belakang predikat ("sahabatnya") adalah objek.',
+  },
+  {
+    id: 'extreme-18',
+    level: 'extreme',
+    prompt: 'Manakah pasangan kalimat yang KEDUANYA merupakan kalimat transitif?',
+    options: [
+      '1) Hujan turun deras. 2) Petir menyambar pohon.',
+      '1) Ibu menyapu teras. 2) Ayah beristirahat di kursi.',
+      '1) Siswa membaca buku cerita. 2) Guru memeriksa tugas.',
+      '1) Kelinci melompat lincah. 2) Rusa berlari ke semak.',
+    ],
+    correctIndex: 2,
+    explanation: '"Membaca buku cerita" (objek: buku cerita) dan "memeriksa tugas" (objek: tugas) sama-sama merupakan kalimat transitif.',
+  },
 ];
 
 export function shuffleArray<T>(items: T[]): T[] {
@@ -773,8 +1008,8 @@ export function getQuestionHint(question: Question): string {
   if (question.id === 'med-11' || question.id === 'hard-7') {
     return 'Cari kalimat yang terasa terpotong karena kata kerjanya langsung disambung tempat tanpa menyebutkan bendanya.';
   }
-  if (question.id === 'hard-15') {
-    return 'Pada kata kerja dwitransitif berimbuhan -kan, unsur yang berada tepat di belakang kata kerja adalah objek langsungnya.';
+  if (question.id === 'hard-15' || question.id === 'extreme-2' || question.id === 'extreme-17') {
+    return 'Pada kata kerja dwitransitif berimbuhan -kan atau -i, unsur yang berada tepat di belakang kata kerja adalah objek langsungnya.';
   }
   if (p.includes('pasif') || p.includes('dipasifkan')) {
     return 'Kalimat transitif bisa diubah menjadi pasif: objek pindah ke depan dan kata kerjanya memakai awalan di-.';
@@ -784,9 +1019,18 @@ export function getQuestionHint(question: Question): string {
     question.id === 'hard-8' ||
     question.id === 'hard-12' ||
     question.id === 'hard-14' ||
-    question.id === 'med-10'
+    question.id === 'med-10' ||
+    question.id === 'extreme-1' ||
+    question.id === 'extreme-3' ||
+    question.id === 'extreme-7' ||
+    question.id === 'extreme-10' ||
+    question.id === 'extreme-12' ||
+    question.id === 'extreme-16'
   ) {
     return 'Kata kerja berimbuhan ber-, ter-, atau ke-an umumnya bersifat intransitif dan tidak bisa diubah menjadi pasif (di-).';
+  }
+  if (question.id === 'extreme-13') {
+    return 'Perhatikan kata kerja berimbuhan me-kan yang terasa gantung karena langsung disambung kata depan tanpa menyebutkan bendanya.';
   }
   if (p.includes('pola') || p.includes('dua keterangan')) {
     return 'Periksa urutan unsurnya: Subjek (pelaku), Predikat (tindakan), Objek (benda sasaran), dan Keterangan (tempat/waktu/cara).';

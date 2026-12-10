@@ -159,7 +159,9 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
   // Ambient particles shared lightly
   const ambientParticles = useMemo(
     () =>
-      Array.from({ length: level === 'hard' ? 10 : 6 }, (_, i) => ({
+      Array.from(
+        { length: level === 'extreme' ? 12 : level === 'hard' ? 10 : 6 },
+        (_, i) => ({
         id: i,
         left: `${10 + ((i * 15) % 82)}%`,
         top: `${12 + ((i * 19) % 72)}%`,
@@ -800,10 +802,16 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
             {/* Particles */}
             <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
               {ambientParticles.map((p) =>
-                level === 'hard' ? (
+                level === 'hard' || level === 'extreme' ? (
                   <span
                     key={p.id}
-                    className="absolute w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#FCD34D]"
+                    className={`absolute w-2 h-2 rounded-full ${
+                      level === 'extreme'
+                        ? p.id % 2 === 0
+                          ? 'bg-fuchsia-300 shadow-[0_0_10px_#E879F9]'
+                          : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
+                        : 'bg-amber-300 shadow-[0_0_8px_#FCD34D]'
+                    }`}
                     style={{
                       left: p.left,
                       top: p.top,
@@ -1005,10 +1013,16 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
             {/* Particles */}
             <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
               {ambientParticles.map((p) =>
-                level === 'hard' ? (
+                level === 'hard' || level === 'extreme' ? (
                   <span
                     key={p.id}
-                    className="absolute w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#FCD34D]"
+                    className={`absolute w-2 h-2 rounded-full ${
+                      level === 'extreme'
+                        ? p.id % 2 === 0
+                          ? 'bg-fuchsia-300 shadow-[0_0_10px_#E879F9]'
+                          : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
+                        : 'bg-amber-300 shadow-[0_0_8px_#FCD34D]'
+                    }`}
                     style={{
                       left: p.left,
                       top: p.top,

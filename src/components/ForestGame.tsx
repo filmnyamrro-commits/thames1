@@ -130,7 +130,9 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   // Ambient fireflies or leaves memoized so positions stay stable
   const ambientParticles = useMemo(
     () =>
-      Array.from({ length: level === 'hard' ? 14 : 8 }, (_, i) => ({
+      Array.from(
+        { length: level === 'extreme' ? 18 : level === 'hard' ? 14 : 8 },
+        (_, i) => ({
         id: i,
         left: `${8 + ((i * 13) % 85)}%`,
         top: `${12 + ((i * 19) % 72)}%`,
@@ -594,13 +596,19 @@ export const ForestGame: React.FC<ForestGameProps> = ({
           className={`absolute inset-0 bg-gradient-to-b ${levelConfig.themeTint} pointer-events-none`}
         />
 
-        {/* Ambient Forest Particles (Fireflies on Hard, Drifting Leaves on Easy/Medium) */}
+        {/* Ambient Forest Particles (Ember Sparks on Extreme, Fireflies on Hard, Drifting Leaves on Easy/Medium) */}
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
           {ambientParticles.map((p) =>
-            level === 'hard' ? (
+            level === 'hard' || level === 'extreme' ? (
               <span
                 key={p.id}
-                className="absolute w-2.5 h-2.5 rounded-full bg-amber-300 shadow-[0_0_10px_#FCD34D]"
+                className={`absolute w-2.5 h-2.5 rounded-full ${
+                  level === 'extreme'
+                    ? p.id % 2 === 0
+                      ? 'bg-fuchsia-300 shadow-[0_0_12px_#E879F9]'
+                      : 'bg-amber-300 shadow-[0_0_12px_#F59E0B]'
+                    : 'bg-amber-300 shadow-[0_0_10px_#FCD34D]'
+                }`}
                 style={{
                   left: p.left,
                   top: p.top,

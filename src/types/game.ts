@@ -1,4 +1,4 @@
-export type DifficultyLevel = 'easy' | 'medium' | 'hard';
+export type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'extreme';
 
 export type GameMode = 'solo' | 'multiplayer';
 

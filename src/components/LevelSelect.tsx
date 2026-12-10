@@ -16,7 +16,7 @@ interface LevelSelectProps {
   onBackToMenu: () => void;
 }
 
-const ORDERED_LEVELS: DifficultyLevel[] = ['easy', 'medium', 'hard'];
+const ORDERED_LEVELS: DifficultyLevel[] = ['easy', 'medium', 'hard', 'extreme'];
 
 export const LevelSelect: React.FC<LevelSelectProps> = ({
   gameMode = 'solo',
@@ -39,7 +39,7 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
         className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(52,211,153,0.2),_rgba(6,78,59,0.9)_65%)]"
       />
 
-      <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-10 flex-1 flex flex-col">
+      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 flex-1 flex flex-col">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
           <button
@@ -100,8 +100,8 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
           </p>
         </div>
 
-        {/* 3 Level Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch my-auto">
+        {/* 4 Level Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch my-auto">
           {ORDERED_LEVELS.map((levelKey) => {
             const cfg = LEVEL_CONFIGS[levelKey];
             const buttonStyles =
@@ -109,7 +109,9 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-900'
                 : levelKey === 'medium'
                 ? 'bg-amber-400 hover:bg-amber-300 text-amber-950 border-amber-700'
-                : 'bg-rose-600 hover:bg-rose-500 text-white border-rose-950';
+                : levelKey === 'hard'
+                ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-950'
+                : 'bg-purple-700 hover:bg-purple-600 text-white border-purple-950';
 
             return (
               <article
