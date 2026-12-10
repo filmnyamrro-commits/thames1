@@ -14,6 +14,7 @@ class SoundEffects {
   private musicMode: MusicMode = 'forest';
   private timerUrgent = false;
   private musicActive = false;
+  private lastStomachGrowlMs = 0;
 
   private getContext(allowWhenMuted = false): AudioContext | null {
     if ((!allowWhenMuted && this.muted) || typeof window === 'undefined') return null;
@@ -358,13 +359,163 @@ class SoundEffects {
   }
 
   playWrong() {
-    this.playTone(310, 0.18, 'sawtooth', 0, 0.1, 210);
-    this.playTone(220, 0.28, 'triangle', 0.14, 0.15, 130);
+    const ctx = this.getContext(false);
+    if (!ctx) return;
+    const out = this.ensureMasterOutput(ctx);
+
+    const playBuzzerPulse = (
+      startOffset: number,
+      startFreq: number,
+      endFreq: number,
+      duration: number,
+      volume: number
+    ) => {
+      const now = ctx.currentTime + startOffset;
+
+      const sawOsc = ctx.createOscillator();
+      const sqrOsc = ctx.createOscillator();
+      const subOsc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      sawOsc.type = 'sawtooth';
+      sqrOsc.type = 'square';
+      subOsc.type = 'triangle';
+
+      sawOsc.frequency.setValueAtTime(startFreq, now);
+      sqrOsc.frequency.setValueAtTime(startFreq * 1.006, now);
+      subOsc.frequency.setValueAtTime(startFreq * 0.5, now);
+
+      if (endFreq !== startFreq) {
+        sawOsc.frequency.exponentialRampToValueAtTime(Math.max(endFreq, 40), now + duration);
+        sqrOsc.frequency.exponentialRampToValueAtTime(Math.max(endFreq * 1.006, 40), now + duration);
+        subOsc.frequency.exponentialRampToValueAtTime(Math.max(endFreq * 0.5, 30), now + duration);
+      }
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1650, now);
+      filter.Q.setValueAtTime(1.4, now);
+
+      const sawGain = ctx.createGain();
+      const sqrGain = ctx.createGain();
+      const subGain = ctx.createGain();
+      sawGain.gain.setValueAtTime(0.55, now);
+      sqrGain.gain.setValueAtTime(0.28, now);
+      subGain.gain.setValueAtTime(0.45, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+      gain.gain.setValueAtTime(volume * 0.92, now + Math.max(0.02, duration * 0.65));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      sawOsc.connect(sawGain);
+      sqrOsc.connect(sqrGain);
+      subOsc.connect(subGain);
+      sawGain.connect(filter);
+      sqrGain.connect(filter);
+      subGain.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+
+      sawOsc.start(now);
+      sqrOsc.start(now);
+      subOsc.start(now);
+      sawOsc.stop(now + duration + 0.025);
+      sqrOsc.stop(now + duration + 0.025);
+      subOsc.stop(now + duration + 0.025);
+    };
+
+    // Classic two-beat "te-det!" wrong answer buzzer
+    playBuzzerPulse(0, 293.66, 277.18, 0.095, 0.24);
+    playBuzzerPulse(0.125, 220.0, 196.0, 0.27, 0.28);
   }
 
   playTimeUp() {
     this.playTone(400, 0.15, 'triangle', 0, 0.14, 320);
     this.playTone(320, 0.25, 'triangle', 0.18, 0.14, 220);
+  }
+
+  playStomachGrowl(veryHungry = false) {
+    const nowMs = Date.now();
+    if (nowMs - this.lastStomachGrowlMs < 900) return;
+
+    const ctx = this.getContext(false);
+    if (!ctx) return;
+    this.lastStomachGrowlMs = nowMs;
+    const out = this.ensureMasterOutput(ctx);
+
+    const now = ctx.currentTime;
+    const growlDuration = veryHungry ? 0.82 : 0.62;
+
+    // Rumble oscillators: low digestive saw + warm mid triangle so it cuts through all speakers
+    const rumbleOsc = ctx.createOscillator();
+    const bodyOsc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+
+    const rumbleGain = ctx.createGain();
+    const bodyGain = ctx.createGain();
+    const lfoGain = ctx.createGain();
+    const formantFilter = ctx.createBiquadFilter();
+    const masterGain = ctx.createGain();
+
+    rumbleOsc.type = 'sawtooth';
+    rumbleOsc.frequency.setValueAtTime(102, now);
+    rumbleOsc.frequency.linearRampToValueAtTime(74, now + growlDuration * 0.38);
+    rumbleOsc.frequency.linearRampToValueAtTime(88, now + growlDuration * 0.62);
+    rumbleOsc.frequency.exponentialRampToValueAtTime(52, now + growlDuration);
+
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(155, now);
+    bodyOsc.frequency.linearRampToValueAtTime(118, now + growlDuration * 0.42);
+    bodyOsc.frequency.linearRampToValueAtTime(138, now + growlDuration * 0.65);
+    bodyOsc.frequency.exponentialRampToValueAtTime(86, now + growlDuration);
+
+    // Resonant sweeping formant filter gives the hollow "kruyuk" stomach resonance
+    formantFilter.type = 'bandpass';
+    formantFilter.Q.setValueAtTime(2.4, now);
+    formantFilter.frequency.setValueAtTime(220, now);
+    formantFilter.frequency.linearRampToValueAtTime(360, now + growlDuration * 0.35);
+    formantFilter.frequency.linearRampToValueAtTime(185, now + growlDuration * 0.72);
+    formantFilter.frequency.linearRampToValueAtTime(260, now + growlDuration);
+
+    // Organic flutter LFO wobbling the filter resonance
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(veryHungry ? 17 : 14, now);
+    lfoGain.gain.setValueAtTime(75, now);
+
+    rumbleGain.gain.setValueAtTime(0.75, now);
+    bodyGain.gain.setValueAtTime(0.65, now);
+
+    const peakVol = veryHungry ? 0.32 : 0.25;
+    masterGain.gain.setValueAtTime(0.0001, now);
+    masterGain.gain.linearRampToValueAtTime(peakVol, now + 0.06);
+    masterGain.gain.setValueAtTime(peakVol * 0.88, now + growlDuration * 0.45);
+    masterGain.gain.linearRampToValueAtTime(peakVol * 0.95, now + growlDuration * 0.68);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + growlDuration);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(formantFilter.frequency);
+
+    rumbleOsc.connect(rumbleGain);
+    bodyOsc.connect(bodyGain);
+    rumbleGain.connect(formantFilter);
+    bodyGain.connect(formantFilter);
+    formantFilter.connect(masterGain);
+    masterGain.connect(out);
+
+    rumbleOsc.start(now);
+    bodyOsc.start(now);
+    lfo.start(now);
+    rumbleOsc.stop(now + growlDuration + 0.03);
+    bodyOsc.stop(now + growlDuration + 0.03);
+    lfo.stop(now + growlDuration + 0.03);
+
+    // Bubbly comic gurgle pops ("...yuk!") near the end of the growl
+    this.playTone(155, 0.095, 'sine', growlDuration * 0.48, 0.16, 275);
+    this.playTone(195, 0.11, 'sine', growlDuration * 0.68, 0.14, 125);
+    if (veryHungry) {
+      this.playTone(135, 0.16, 'sine', growlDuration * 0.84, 0.17, 240);
+    }
   }
 
   playBasketDrop() {

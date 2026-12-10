@@ -234,6 +234,27 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
     onModalStateChange(playerIndex, modalChestIdx !== null);
   }, [modalChestIdx, onModalStateChange, playerIndex]);
 
+  const isHungry = hunger < 60;
+  const isVeryHungry = hunger < 35;
+
+  // Periodic stomach growl audio while this player's character is hungry
+  useEffect(() => {
+    if (
+      !isHungry ||
+      globalPaused ||
+      modalChestIdx !== null ||
+      activeChestIdx !== null ||
+      done
+    ) {
+      return;
+    }
+    const intervalMs = isVeryHungry ? 8500 : 13000;
+    const growlId = window.setInterval(() => {
+      soundFX.playStomachGrowl(isVeryHungry);
+    }, intervalMs);
+    return () => window.clearInterval(growlId);
+  }, [isHungry, isVeryHungry, globalPaused, modalChestIdx, activeChestIdx, done]);
+
   const openedCount = chests.filter((c) => c.status !== 'closed').length;
 
   // Nearest closed chest for keyboard players
@@ -586,8 +607,12 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       }
     } else {
       const nextWrong = wrongCount + 1;
+      const nextHunger = Math.max(0, hunger - 15);
       setWrongCount(nextWrong);
-      setHunger((prev) => Math.max(0, prev - 15));
+      setHunger(nextHunger);
+      if (remaining > 0 && nextHunger < 60) {
+        soundFX.playStomachGrowl(nextHunger < 35);
+      }
       if (remaining === 0) {
         setDone(true);
         onFinish(playerIndex, {

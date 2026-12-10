@@ -150,6 +150,40 @@ export const ForestGame: React.FC<ForestGameProps> = ({
     [level]
   );
 
+  const isHungry = hunger < 60;
+  const isVeryHungry = hunger < 35;
+
+  // Periodic stomach growl audio when the character is hungry in the forest
+  useEffect(() => {
+    if (
+      !isHungry ||
+      isPaused ||
+      showConfirmExit ||
+      modalChestIndex !== null ||
+      activeChestIndex !== null ||
+      isCelebrating ||
+      isSadResult ||
+      chests.every((c) => c.status !== 'closed')
+    ) {
+      return;
+    }
+    const intervalMs = isVeryHungry ? 7500 : 11500;
+    const growlId = window.setInterval(() => {
+      soundFX.playStomachGrowl(isVeryHungry);
+    }, intervalMs);
+    return () => window.clearInterval(growlId);
+  }, [
+    isHungry,
+    isVeryHungry,
+    isPaused,
+    showConfirmExit,
+    modalChestIndex,
+    activeChestIndex,
+    isCelebrating,
+    isSadResult,
+    chests,
+  ]);
+
   // Clean up any pending timers on unmount
   useEffect(() => {
     return () => {
@@ -470,8 +504,13 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       }
     } else {
       const nextWrong = wrongCount + 1;
+      const nextHunger = Math.max(0, hunger - 15);
+      const remainingAfter = updatedChests.filter((c) => c.status === 'closed').length;
       setWrongCount((prev) => prev + 1);
-      setHunger((prev) => Math.max(0, prev - 15));
+      setHunger(nextHunger);
+      if (remainingAfter > 0 && nextHunger < 60) {
+        soundFX.playStomachGrowl(nextHunger < 35);
+      }
       checkAllCompleted(updatedChests, collectedFoodsRef.current, correctCount, nextWrong, 450);
     }
   };
