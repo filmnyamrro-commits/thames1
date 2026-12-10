@@ -1,30 +1,44 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Clock, PackageOpen, Play, Users, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Clock, Maximize2, Minimize2, PackageOpen, Play, Users, Volume2, VolumeX } from 'lucide-react';
 import { LEVEL_CONFIGS } from '../data/questions';
-import { DifficultyLevel, GameMode, PlayerProfile } from '../types/game';
+import {
+  DifficultyLevel,
+  GameMode,
+  MultiplayerPlayerCount,
+  PlayerProfile,
+} from '../types/game';
 import { soundFX } from '../utils/sound';
 import { DualProfileModal } from './DualProfileModal';
 
 interface LevelSelectProps {
   gameMode?: GameMode;
-  profile1?: PlayerProfile;
-  profile2?: PlayerProfile;
-  onUpdateDualProfiles?: (updated1: PlayerProfile, updated2: PlayerProfile) => void;
+  playerCount?: MultiplayerPlayerCount;
+  onChangePlayerCount?: (count: MultiplayerPlayerCount) => void;
+  profiles?: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile];
+  onUpdateAllProfiles?: (
+    updated: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile]
+  ) => void;
   isMuted: boolean;
   onToggleMute: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onSelectLevel: (level: DifficultyLevel) => void;
   onBackToMenu: () => void;
 }
 
-const ORDERED_LEVELS: DifficultyLevel[] = ['easy', 'medium', 'hard', 'extreme'];
+const ORDERED_LEVELS: DifficultyLevel[] = ['easy', 'medium', 'hard', 'extreme', 'impossible'];
+const MP_COUNTS: MultiplayerPlayerCount[] = [2, 3, 4];
 
 export const LevelSelect: React.FC<LevelSelectProps> = ({
   gameMode = 'solo',
-  profile1,
-  profile2,
-  onUpdateDualProfiles,
+  playerCount = 2,
+  onChangePlayerCount,
+  profiles,
+  onUpdateAllProfiles,
   isMuted,
   onToggleMute,
+  isFullscreen = false,
+  onToggleFullscreen,
   onSelectLevel,
   onBackToMenu,
 }) => {
@@ -39,7 +53,7 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
         className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(52,211,153,0.2),_rgba(6,78,59,0.9)_65%)]"
       />
 
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 flex-1 flex flex-col">
+      <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 flex-1 flex flex-col">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
           <button
@@ -54,8 +68,8 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
             <span>KEMBALI</span>
           </button>
 
-          <div className="flex items-center gap-2.5">
-            {gameMode === 'multiplayer' && profile1 && profile2 && onUpdateDualProfiles && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {gameMode === 'multiplayer' && profiles && onUpdateAllProfiles && (
               <button
                 type="button"
                 onClick={() => {
@@ -65,7 +79,11 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-sm font-bold border-b-2 border-amber-700 shadow-md transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Users className="w-4 h-4" />
-                <span>Ganti Avatar Keduanya</span>
+                <span>
+                  {playerCount === 2
+                    ? 'Ganti Avatar Keduanya'
+                    : `Ganti Avatar (${playerCount} Pemain)`}
+                </span>
               </button>
             )}
 
@@ -82,15 +100,65 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
               )}
               <span>{isMuted ? 'Suara Mati' : 'Suara Nyala'}</span>
             </button>
+
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                aria-label={isFullscreen ? 'Keluar layar penuh' : 'Mode layar penuh untuk proyektor'}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50/95 hover:bg-white text-stone-900 text-sm font-bold border-2 border-amber-900/30 shadow-md transition-transform duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4 text-amber-800" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 text-emerald-800" />
+                )}
+                <span className="hidden sm:inline">{isFullscreen ? 'Normal' : 'Layar Penuh'}</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Heading */}
-        <div className="text-center mb-8 sm:mb-10">
+        <div className="text-center mb-6 sm:mb-8">
           {gameMode === 'multiplayer' && (
-            <p className="text-xs sm:text-sm font-bold text-amber-300 mb-1.5">
-              Mode Multiplayer · Layar Terbagi 2 Pemain (Kiri: ASWD + Spasi · Kanan: Mouse)
-            </p>
+            <div className="mb-3 flex flex-col items-center gap-2">
+              {onChangePlayerCount && (
+                <div
+                  role="group"
+                  aria-label="Pilih jumlah pemain multiplayer"
+                  className="inline-flex items-center gap-1 p-1 rounded-2xl bg-emerald-900/90 border border-emerald-500/40 shadow"
+                >
+                  {MP_COUNTS.map((cnt) => {
+                    const active = playerCount === cnt;
+                    return (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => {
+                          soundFX.playButtonClick();
+                          onChangePlayerCount(cnt);
+                        }}
+                        className={`px-3.5 py-1.5 rounded-xl font-display text-xs sm:text-sm font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-amber-400 text-amber-950 shadow-sm'
+                            : 'text-emerald-100 hover:text-white'
+                        }`}
+                      >
+                        {cnt} Pemain ({cnt}P)
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-xs sm:text-sm font-bold text-amber-300">
+                {playerCount === 2
+                  ? 'Mode 2 Pemain · Layar Sentuh langsung atau Kiri: ASWD+Spasi · Kanan: Mouse'
+                  : playerCount === 3
+                  ? 'Mode 3 Pemain · Layar Sentuh langsung atau P1: ASWD+Spasi · P2: Panah+Enter · P3: Mouse'
+                  : 'Mode 4 Pemain · Layar Sentuh langsung atau P1: ASWD+Spasi · P2: Panah+Enter · P3: IJKL+O · P4: Mouse'}
+              </p>
+            </div>
           )}
           <h1 className="font-display text-3xl sm:text-5xl font-bold text-amber-100 drop-shadow mb-2 [text-wrap:balance]">
             PILIH LEVEL HUTAN
@@ -100,8 +168,8 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
           </p>
         </div>
 
-        {/* 4 Level Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch my-auto">
+        {/* 5 Level Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch my-auto">
           {ORDERED_LEVELS.map((levelKey) => {
             const cfg = LEVEL_CONFIGS[levelKey];
             const buttonStyles =
@@ -111,7 +179,9 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
                 ? 'bg-amber-400 hover:bg-amber-300 text-amber-950 border-amber-700'
                 : levelKey === 'hard'
                 ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-950'
-                : 'bg-purple-700 hover:bg-purple-600 text-white border-purple-950';
+                : levelKey === 'extreme'
+                ? 'bg-purple-700 hover:bg-purple-600 text-white border-purple-950'
+                : 'bg-red-800 hover:bg-red-700 text-white border-red-950';
 
             return (
               <article
@@ -125,6 +195,7 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
                       src={cfg.backdropUrl}
                       alt={`Pratinjau hutan untuk level ${cfg.label}`}
                       referrerPolicy="no-referrer"
+                      draggable={false}
                       onError={() =>
                         setFailedImages((prev) => ({ ...prev, [cfg.id]: true }))
                       }
@@ -185,12 +256,12 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
         </div>
       </div>
 
-      {showDualModal && profile1 && profile2 && onUpdateDualProfiles && (
+      {showDualModal && profiles && onUpdateAllProfiles && (
         <DualProfileModal
-          profile1={profile1}
-          profile2={profile2}
-          onSave={(u1, u2) => {
-            onUpdateDualProfiles(u1, u2);
+          playerCount={playerCount}
+          profiles={profiles}
+          onSave={(updated) => {
+            onUpdateAllProfiles(updated);
             setShowDualModal(false);
           }}
           onClose={() => setShowDualModal(false)}

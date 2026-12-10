@@ -3,6 +3,8 @@ import { LeaderboardEntry, PlayerProfile } from '../types/game';
 
 const PROFILE_STORAGE_KEY = 'mencari_makanan_y4_thames_profile_v1';
 const PROFILE_P2_STORAGE_KEY = 'mencari_makanan_y4_thames_profile_p2_v1';
+const PROFILE_P3_STORAGE_KEY = 'mencari_makanan_y4_thames_profile_p3_v1';
+const PROFILE_P4_STORAGE_KEY = 'mencari_makanan_y4_thames_profile_p4_v1';
 const LEADERBOARD_STORAGE_KEY = 'mencari_makanan_y4_thames_leaderboard_v1';
 
 export const DEFAULT_PROFILE: PlayerProfile = {
@@ -14,6 +16,18 @@ export const DEFAULT_PROFILE: PlayerProfile = {
 export const DEFAULT_PROFILE_P2: PlayerProfile = {
   name: 'Pemain 2',
   avatarId: 'explorer_bima',
+  grade: 4,
+};
+
+export const DEFAULT_PROFILE_P3: PlayerProfile = {
+  name: 'Pemain 3',
+  avatarId: 'explorer_lani',
+  grade: 4,
+};
+
+export const DEFAULT_PROFILE_P4: PlayerProfile = {
+  name: 'Pemain 4',
+  avatarId: 'explorer_dimas',
   grade: 4,
 };
 
@@ -80,6 +94,71 @@ export function savePlayer2Profile(profile: PlayerProfile): void {
   } catch {
     // Ignore storage quota issues safely
   }
+}
+
+export function loadPlayer3Profile(): PlayerProfile {
+  if (typeof window === 'undefined') return DEFAULT_PROFILE_P3;
+  try {
+    return parseStoredProfile(
+      window.localStorage.getItem(PROFILE_P3_STORAGE_KEY),
+      DEFAULT_PROFILE_P3
+    );
+  } catch {
+    return DEFAULT_PROFILE_P3;
+  }
+}
+
+export function savePlayer3Profile(profile: PlayerProfile): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PROFILE_P3_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage quota issues safely
+  }
+}
+
+export function loadPlayer4Profile(): PlayerProfile {
+  if (typeof window === 'undefined') return DEFAULT_PROFILE_P4;
+  try {
+    return parseStoredProfile(
+      window.localStorage.getItem(PROFILE_P4_STORAGE_KEY),
+      DEFAULT_PROFILE_P4
+    );
+  } catch {
+    return DEFAULT_PROFILE_P4;
+  }
+}
+
+export function savePlayer4Profile(profile: PlayerProfile): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PROFILE_P4_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage quota issues safely
+  }
+}
+
+export function loadAllPlayerProfiles(): [
+  PlayerProfile,
+  PlayerProfile,
+  PlayerProfile,
+  PlayerProfile,
+] {
+  return [
+    loadPlayerProfile(),
+    loadPlayer2Profile(),
+    loadPlayer3Profile(),
+    loadPlayer4Profile(),
+  ];
+}
+
+export function saveAllPlayerProfiles(
+  profiles: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile]
+): void {
+  savePlayerProfile(profiles[0]);
+  savePlayer2Profile(profiles[1]);
+  savePlayer3Profile(profiles[2]);
+  savePlayer4Profile(profiles[3]);
 }
 
 export function loadLeaderboard(): LeaderboardEntry[] {

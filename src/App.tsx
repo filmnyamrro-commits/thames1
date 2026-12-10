@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { ForestGame } from './components/ForestGame';
 import { LevelSelect } from './components/LevelSelect';
-import { MultiplayerForestGame } from './components/MultiplayerForestGame';
+import { MultiplayerForestGame, PlayerRunResult } from './components/MultiplayerForestGame';
 import { StartMenu } from './components/StartMenu';
 import { SummaryScreen } from './components/SummaryScreen';
 import { getQuestionsForLevel, getRewardForPoints, LEVEL_CONFIGS } from './data/questions';
@@ -16,6 +16,7 @@ import {
   GameMode,
   GameScreen,
   LeaderboardEntry,
+  MultiplayerPlayerCount,
   PlayerProfile,
   PlayerResultSummary,
   Question,
@@ -23,10 +24,9 @@ import {
 import {
   addLeaderboardEntry,
   clearLeaderboard,
+  loadAllPlayerProfiles,
   loadLeaderboard,
-  loadPlayer2Profile,
-  loadPlayerProfile,
-  savePlayer2Profile,
+  saveAllPlayerProfiles,
   savePlayerProfile,
 } from './utils/leaderboard';
 import { soundFX } from './utils/sound';
@@ -34,53 +34,102 @@ import { soundFX } from './utils/sound';
 export default function App() {
   const [screen, setScreen] = useState<GameScreen>('menu');
   const [gameMode, setGameMode] = useState<GameMode>('solo');
+  const [playerCount, setPlayerCount] = useState<MultiplayerPlayerCount>(2);
   const [selectedLevel, setSelectedLevel] = useState<DifficultyLevel>('easy');
-  const [sessionQuestions, setSessionQuestions] = useState<Question[]>([]);
-  const [sessionQuestionsP2, setSessionQuestionsP2] = useState<Question[]>([]);
+  const [questionSets, setQuestionSets] = useState<
+    [Question[], Question[], Question[], Question[]]
+  >([[], [], [], []]);
   const [gameKey, setGameKey] = useState(0);
 
-  const [profile, setProfile] = useState<PlayerProfile>(() => loadPlayerProfile());
-  const [profile2, setProfile2] = useState<PlayerProfile>(() => loadPlayer2Profile());
+  const [profiles, setProfiles] = useState<
+    [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile]
+  >(() => loadAllPlayerProfiles());
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => loadLeaderboard());
   const [lastEntryId, setLastEntryId] = useState<string | null>(null);
 
   const [finalFoods, setFinalFoods] = useState<FoodType[]>([]);
   const [finalCorrect, setFinalCorrect] = useState(0);
   const [finalWrong, setFinalWrong] = useState(0);
-  const [multiplayerResults, setMultiplayerResults] = useState<
-    [PlayerResultSummary, PlayerResultSummary] | null
-  >(null);
+  const [multiplayerResults, setMultiplayerResults] = useState<PlayerResultSummary[] | null>(null);
   const [isMuted, setIsMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Start ambient forest background music on first user gesture (browser autoplay safe)
+  // Track browser fullscreen state for projector mode
   useEffect(() => {
-    const unlockAudio = () => {
-      if (!soundFX.muted) {
-        soundFX.startBackgroundMusic();
+    const syncFullscreen = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  const handleToggleFullscreen = async () => {
+    soundFX.playButtonClick();
+    try {
+      if (!document.fullscreenElement) {
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } else if (document.exitFullscreen) {
+        await document.exitFullscreen();
       }
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
+    } catch {
+      // Fullscreen may be restricted by parent frame policy
+    }
+  };
+
+  // Start relaxing forest background music immediately if allowed, and unlock reliably on any user gesture
+  useEffect(() => {
+    let cancelled = false;
+    soundFX.startBackgroundMusic();
+
+    const unlockAudio = () => {
+      if (cancelled || soundFX.muted) return;
+      soundFX.startBackgroundMusic();
+      void soundFX.ensureAudioRunning().then((running) => {
+        if (running) {
+          window.removeEventListener('pointerdown', unlockAudio);
+          window.removeEventListener('touchstart', unlockAudio);
+          window.removeEventListener('click', unlockAudio);
+          window.removeEventListener('keydown', unlockAudio);
+        }
+      });
     };
 
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio);
 
     return () => {
+      cancelled = true;
       window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
     };
   }, []);
 
+  const profile = profiles[0];
+
   const handleUpdateProfile = (updated: PlayerProfile) => {
-    setProfile(updated);
+    setProfiles((prev) => {
+      const next: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile] = [
+        updated,
+        prev[1],
+        prev[2],
+        prev[3],
+      ];
+      return next;
+    });
     savePlayerProfile(updated);
   };
 
-  const handleUpdateDualProfiles = (updated1: PlayerProfile, updated2: PlayerProfile) => {
-    setProfile(updated1);
-    setProfile2(updated2);
-    savePlayerProfile(updated1);
-    savePlayer2Profile(updated2);
+  const handleUpdateAllProfiles = (
+    updated: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile]
+  ) => {
+    setProfiles(updated);
+    saveAllPlayerProfiles(updated);
   };
 
   const handleClearLeaderboard = () => {
@@ -101,11 +150,14 @@ export default function App() {
 
   const startLevelSession = (level: DifficultyLevel) => {
     const cfg = LEVEL_CONFIGS[level];
-    const drawnQuestions1 = getQuestionsForLevel(level, cfg.totalChests);
-    const drawnQuestions2 = getQuestionsForLevel(level, cfg.totalChests);
+    const drawnSets: [Question[], Question[], Question[], Question[]] = [
+      getQuestionsForLevel(level, cfg.totalChests),
+      getQuestionsForLevel(level, cfg.totalChests),
+      getQuestionsForLevel(level, cfg.totalChests),
+      getQuestionsForLevel(level, cfg.totalChests),
+    ];
     setSelectedLevel(level);
-    setSessionQuestions(drawnQuestions1);
-    setSessionQuestionsP2(drawnQuestions2);
+    setQuestionSets(drawnSets);
     setMultiplayerResults(null);
     setGameKey((k) => k + 1);
     setScreen('playing');
@@ -146,73 +198,52 @@ export default function App() {
     setScreen('summary');
   };
 
-  const handleMultiplayerComplete = (
-    p1: { foods: FoodType[]; correct: number; wrong: number; cheated: boolean },
-    p2: { foods: FoodType[]; correct: number; wrong: number; cheated: boolean }
-  ) => {
+  const handleMultiplayerComplete = (results: PlayerRunResult[]) => {
     const now = Date.now();
-    const p1Pts = p1.foods.length;
-    const p2Pts = p2.foods.length;
-    const entryId1 = `mp1-${selectedLevel}-${gameKey}-${now}`;
-    const entryId2 = `mp2-${selectedLevel}-${gameKey}-${now + 1}`;
+    let updatedBoard = leaderboard;
+    const summaries: PlayerResultSummary[] = [];
 
-    const entry1: LeaderboardEntry = {
-      id: entryId1,
-      playerName: profile.name,
-      avatarId: profile.avatarId,
-      grade: profile.grade,
-      level: selectedLevel,
-      points: p1Pts,
-      fruitsCount: p1Pts,
-      correctCount: p1.correct,
-      wrongCount: p1.wrong,
-      rewardBadge: getRewardForPoints(p1Pts).badgeTitle,
-      createdAt: now,
-      cheated: p1.cheated,
-    };
+    results.forEach((run, idx) => {
+      const p = profiles[idx];
+      const pts = run.foods.length;
+      const entryId = `mp${idx + 1}-${selectedLevel}-${gameKey}-${now + idx}`;
+      const entry: LeaderboardEntry = {
+        id: entryId,
+        playerName: p.name,
+        avatarId: p.avatarId,
+        grade: p.grade,
+        level: selectedLevel,
+        points: pts,
+        fruitsCount: pts,
+        correctCount: run.correct,
+        wrongCount: run.wrong,
+        rewardBadge: getRewardForPoints(pts).badgeTitle,
+        createdAt: now + idx,
+        cheated: run.cheated,
+      };
+      updatedBoard = addLeaderboardEntry(entry);
+      summaries.push({
+        profile: p,
+        foods: run.foods,
+        correctCount: run.correct,
+        wrongCount: run.wrong,
+        cheated: run.cheated,
+        entryId,
+      });
+    });
 
-    const entry2: LeaderboardEntry = {
-      id: entryId2,
-      playerName: profile2.name,
-      avatarId: profile2.avatarId,
-      grade: profile2.grade,
-      level: selectedLevel,
-      points: p2Pts,
-      fruitsCount: p2Pts,
-      correctCount: p2.correct,
-      wrongCount: p2.wrong,
-      rewardBadge: getRewardForPoints(p2Pts).badgeTitle,
-      createdAt: now + 1,
-      cheated: p2.cheated,
-    };
-
-    addLeaderboardEntry(entry1);
-    const updatedBoard = addLeaderboardEntry(entry2);
     setLeaderboard(updatedBoard);
-    setLastEntryId(p1Pts >= p2Pts ? entryId1 : entryId2);
 
-    const best = p1Pts >= p2Pts ? p1 : p2;
-    setFinalFoods(best.foods);
-    setFinalCorrect(best.correct);
-    setFinalWrong(best.wrong);
-    setMultiplayerResults([
-      {
-        profile,
-        foods: p1.foods,
-        correctCount: p1.correct,
-        wrongCount: p1.wrong,
-        cheated: p1.cheated,
-        entryId: entryId1,
-      },
-      {
-        profile: profile2,
-        foods: p2.foods,
-        correctCount: p2.correct,
-        wrongCount: p2.wrong,
-        cheated: p2.cheated,
-        entryId: entryId2,
-      },
-    ]);
+    const bestSummary = [...summaries].sort((a, b) => {
+      if (b.foods.length !== a.foods.length) return b.foods.length - a.foods.length;
+      return b.correctCount - a.correctCount;
+    })[0];
+
+    setLastEntryId(bestSummary.entryId);
+    setFinalFoods(bestSummary.foods);
+    setFinalCorrect(bestSummary.correctCount);
+    setFinalWrong(bestSummary.wrongCount);
+    setMultiplayerResults(summaries);
     setScreen('summary');
   };
 
@@ -220,10 +251,12 @@ export default function App() {
     return (
       <StartMenu
         profile={profile}
-        profile2={profile2}
+        profiles={profiles}
+        playerCount={playerCount}
+        onChangePlayerCount={setPlayerCount}
         leaderboard={leaderboard}
         onUpdateProfile={handleUpdateProfile}
-        onUpdateDualProfiles={handleUpdateDualProfiles}
+        onUpdateAllProfiles={handleUpdateAllProfiles}
         onClearLeaderboard={handleClearLeaderboard}
         onStartPlay={() => {
           setGameMode('solo');
@@ -235,6 +268,8 @@ export default function App() {
         }}
         isMuted={isMuted}
         onToggleMute={handleToggleMute}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
       />
     );
   }
@@ -243,11 +278,14 @@ export default function App() {
     return (
       <LevelSelect
         gameMode={gameMode}
-        profile1={profile}
-        profile2={profile2}
-        onUpdateDualProfiles={handleUpdateDualProfiles}
+        playerCount={playerCount}
+        onChangePlayerCount={setPlayerCount}
+        profiles={profiles}
+        onUpdateAllProfiles={handleUpdateAllProfiles}
         isMuted={isMuted}
         onToggleMute={handleToggleMute}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
         onSelectLevel={startLevelSession}
         onBackToMenu={() => setScreen('menu')}
       />
@@ -258,15 +296,16 @@ export default function App() {
     if (gameMode === 'multiplayer') {
       return (
         <MultiplayerForestGame
-          key={`mp-${selectedLevel}-${gameKey}`}
-          profile1={profile}
-          profile2={profile2}
+          key={`mp-${playerCount}-${selectedLevel}-${gameKey}`}
+          playerCount={playerCount}
+          profiles={profiles}
           level={selectedLevel}
-          questions1={sessionQuestions}
-          questions2={sessionQuestionsP2}
+          questionSets={questionSets}
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
-          onUpdateDualProfiles={handleUpdateDualProfiles}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={handleToggleFullscreen}
+          onUpdateAllProfiles={handleUpdateAllProfiles}
           onExitToMenu={() => setScreen('menu')}
           onGameComplete={handleMultiplayerComplete}
         />
@@ -278,9 +317,11 @@ export default function App() {
         key={`${selectedLevel}-${gameKey}`}
         profile={profile}
         level={selectedLevel}
-        questions={sessionQuestions}
+        questions={questionSets[0]}
         isMuted={isMuted}
         onToggleMute={handleToggleMute}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
         onExitToMenu={() => setScreen('menu')}
         onGameComplete={handleGameComplete}
       />
@@ -299,6 +340,8 @@ export default function App() {
       highlightEntryId={lastEntryId}
       isMuted={isMuted}
       onToggleMute={handleToggleMute}
+      isFullscreen={isFullscreen}
+      onToggleFullscreen={handleToggleFullscreen}
       onClearLeaderboard={handleClearLeaderboard}
       onPlayAgain={() => startLevelSession(selectedLevel)}
       onBackToMenu={() => setScreen('menu')}

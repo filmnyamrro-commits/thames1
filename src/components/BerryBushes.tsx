@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { soundFX } from '../utils/sound';
+import { createInstantTapHandlers } from '../utils/touch';
 
 interface BerryBushesProps {
   disabled?: boolean;
@@ -38,13 +39,13 @@ const BERRY_SPOTS: BerrySpot[] = [
 
 export const BerryBushes: React.FC<BerryBushesProps> = ({ disabled = false, onPickBerry }) => {
   const [pickedKeys, setPickedKeys] = useState<Record<string, boolean>>({});
+  const lastTapMapRef = useRef<Record<string, number>>({});
 
-  const handleBerryClick = (
+  const triggerPickBerry = (
     bushId: number,
     berryId: number,
-    e: React.MouseEvent<HTMLButtonElement>
+    e: React.PointerEvent<HTMLButtonElement> | React.MouseEvent<HTMLButtonElement>
   ) => {
-    e.stopPropagation();
     if (disabled) return;
     const key = `${bushId}-${berryId}`;
     if (pickedKeys[key]) return;
@@ -91,23 +92,35 @@ export const BerryBushes: React.FC<BerryBushesProps> = ({ disabled = false, onPi
               const key = `${bush.id}-${berry.id}`;
               if (pickedKeys[key]) return null;
 
+              const tapHandlers = createInstantTapHandlers<HTMLButtonElement>(
+                lastTapMapRef.current,
+                key,
+                (e) => triggerPickBerry(bush.id, berry.id, e)
+              );
+
               return (
                 <button
                   key={key}
                   type="button"
                   disabled={disabled}
-                  onClick={(e) => handleBerryClick(bush.id, berry.id, e)}
+                  onPointerDown={tapHandlers.onPointerDown}
+                  onClick={tapHandlers.onClick}
+                  onContextMenu={(e) => e.preventDefault()}
                   aria-label="Petik beri di semak"
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 sm:w-[18px] sm:h-[18px] rounded-full border-2 shadow-sm transition-transform duration-150 hover:scale-125 active:scale-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${berry.colorClass}`}
+                  className="group/berry absolute -translate-x-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-full cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                   style={{
                     left: `${berry.leftPercent}%`,
                     top: `${berry.topPercent}%`,
                   }}
                 >
                   <span
-                    aria-hidden="true"
-                    className="block w-1.5 h-1.5 rounded-full bg-rose-200/90 translate-x-[2px] -translate-y-[2px]"
-                  />
+                    className={`relative block w-4 h-4 sm:w-[18px] sm:h-[18px] rounded-full border-2 shadow-sm transition-transform duration-150 group-hover/berry:scale-125 group-active/berry:scale-90 ${berry.colorClass}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block w-1.5 h-1.5 rounded-full bg-rose-200/90 translate-x-[2px] -translate-y-[2px]"
+                    />
+                  </span>
                 </button>
               );
             })}

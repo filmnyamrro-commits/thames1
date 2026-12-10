@@ -3,6 +3,8 @@ import {
   BookOpen,
   Compass,
   HelpCircle,
+  Maximize2,
+  Minimize2,
   Play,
   Trophy,
   UserPen,
@@ -11,7 +13,12 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { GradeLevel, LeaderboardEntry, PlayerProfile } from '../types/game';
+import {
+  GradeLevel,
+  LeaderboardEntry,
+  MultiplayerPlayerCount,
+  PlayerProfile,
+} from '../types/game';
 import { IDLE_TIMEOUT_MS, useIdleTimer } from '../hooks/useIdleTimer';
 import { soundFX } from '../utils/sound';
 import { AvatarIllustration, getAvatarMeta, getAvatarsForGrade } from './AvatarIllustrations';
@@ -21,30 +28,41 @@ import { ProfileModal } from './ProfileModal';
 
 interface StartMenuProps {
   profile: PlayerProfile;
-  profile2: PlayerProfile;
+  profiles: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile];
+  playerCount: MultiplayerPlayerCount;
+  onChangePlayerCount: (count: MultiplayerPlayerCount) => void;
   leaderboard: LeaderboardEntry[];
   onUpdateProfile: (updated: PlayerProfile) => void;
-  onUpdateDualProfiles: (updated1: PlayerProfile, updated2: PlayerProfile) => void;
+  onUpdateAllProfiles: (
+    updated: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile]
+  ) => void;
   onClearLeaderboard: () => void;
   onStartPlay: () => void;
   onStartMultiplayer: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }
 
 const GRADES: GradeLevel[] = [1, 2, 3, 4, 5, 6];
+const MP_COUNTS: MultiplayerPlayerCount[] = [2, 3, 4];
 
 export const StartMenu: React.FC<StartMenuProps> = ({
   profile,
-  profile2,
+  profiles,
+  playerCount,
+  onChangePlayerCount,
   leaderboard,
   onUpdateProfile,
-  onUpdateDualProfiles,
+  onUpdateAllProfiles,
   onClearLeaderboard,
   onStartPlay,
   onStartMultiplayer,
   isMuted,
   onToggleMute,
+  isFullscreen = false,
+  onToggleFullscreen,
 }) => {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -56,7 +74,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   const [bgImgFailed, setBgImgFailed] = useState(false);
 
   const avatarMeta = getAvatarMeta(profile.avatarId);
-  const avatarMeta2 = getAvatarMeta(profile2.avatarId);
+  const activeMultiplayerProfiles = profiles.slice(0, playerCount);
 
   const { isIdle, dismissIdle } = useIdleTimer(
     !showHowToPlay &&
@@ -115,8 +133,9 @@ export const StartMenu: React.FC<StartMenuProps> = ({
           src="/src/assets/images/forest_backdrop_easy_1795760997629.jpg"
           alt="Latar belakang hutan petualangan yang rimbun dan cerah"
           referrerPolicy="no-referrer"
+          draggable={false}
           onError={() => setBgImgFailed(true)}
-          className="absolute inset-0 w-full h-full object-cover object-center"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
         />
       ) : (
         <div
@@ -164,6 +183,22 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             )}
             <span>{isMuted ? 'Suara Mati' : 'Suara Nyala'}</span>
           </button>
+
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              aria-label={isFullscreen ? 'Keluar layar penuh' : 'Mode layar penuh untuk proyektor'}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50/95 hover:bg-white text-stone-900 text-sm font-bold border-2 border-amber-900/30 shadow-md transition-transform duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-4 h-4 text-amber-800" />
+              ) : (
+                <Maximize2 className="w-4 h-4 text-emerald-800" />
+              )}
+              <span className="hidden sm:inline">{isFullscreen ? 'Normal' : 'Layar Penuh'}</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -230,6 +265,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                   src="/src/assets/images/adventurer_hero_1795761000181.jpg"
                   alt="Karakter petualang hutan cilik dengan keranjang makanan"
                   referrerPolicy="no-referrer"
+                  draggable={false}
                   onError={() => setHeroImgFailed(true)}
                   className="w-full h-full object-cover"
                 />
@@ -271,40 +307,65 @@ export const StartMenu: React.FC<StartMenuProps> = ({
               </button>
             </div>
 
-            {/* Multiplayer Dual-Avatar Preview & Switcher Button */}
-            <div className="w-full max-w-xs bg-emerald-50/90 rounded-2xl border-2 border-emerald-800/25 p-3 shadow-sm flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="flex items-center -space-x-2 shrink-0">
-                  <AvatarIllustration
-                    avatarId={profile.avatarId}
-                    className="w-9 h-9 rounded-xl ring-2 ring-white"
-                  />
-                  <AvatarIllustration
-                    avatarId={profile2.avatarId}
-                    className="w-9 h-9 rounded-xl ring-2 ring-white"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-display text-xs font-bold text-emerald-950 truncate">
-                    Duel 2 Pemain
-                  </p>
-                  <p className="text-[11px] font-semibold text-stone-600 truncate">
-                    {avatarMeta.label.split(' ')[0]} vs {avatarMeta2.label.split(' ')[0]}
-                  </p>
+            {/* Multiplayer 2-4 Players Switcher & Avatar Customizer Card */}
+            <div className="w-full max-w-xs bg-emerald-50/90 rounded-2xl border-2 border-emerald-800/25 p-3 shadow-sm space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-xs font-bold text-emerald-950">
+                  Mode Multiplayer:
+                </span>
+                <div
+                  role="group"
+                  aria-label="Pilih jumlah pemain multiplayer"
+                  className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-white border border-emerald-800/20"
+                >
+                  {MP_COUNTS.map((cnt) => {
+                    const active = playerCount === cnt;
+                    return (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => {
+                          soundFX.playButtonClick();
+                          onChangePlayerCount(cnt);
+                        }}
+                        className={`px-2 py-1 rounded-lg font-display text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'text-stone-700 hover:bg-amber-100'
+                        }`}
+                      >
+                        {cnt}P
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playButtonClick();
-                  setShowDualProfileModal(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold border border-emerald-950/30 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Ganti Avatar Keduanya</span>
-              </button>
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center -space-x-2 shrink-0">
+                  {activeMultiplayerProfiles.map((p, idx) => (
+                    <AvatarIllustration
+                      key={idx}
+                      avatarId={p.avatarId}
+                      className="w-8 h-8 rounded-xl ring-2 ring-white"
+                    />
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playButtonClick();
+                    setShowDualProfileModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold border border-emerald-950/30 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>
+                    {playerCount === 2 ? 'Ganti Avatar Keduanya' : `Ganti Avatar (${playerCount}P)`}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -378,7 +439,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-display text-lg font-bold border-b-4 border-indigo-900 shadow-md transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Users className="w-5 h-5" />
-                <span>MULTIPLAYER (2P)</span>
+                <span>MULTIPLAYER ({playerCount}P)</span>
               </button>
 
               <button
@@ -396,8 +457,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
 
       {/* Bottom Quiet Caption */}
       <footer className="relative z-10 text-center pb-4 px-4 text-xs sm:text-sm text-amber-100/90 font-medium">
-        Mencari Makanan Y4 Thames · 3 Level Hutan · Kelas 1–6 · Jawab Cepat Dapat Hingga 3 Buah (1
-        Buah = 1 Poin)
+        Mencari Makanan Y4 Thames · 5 Level Hutan · Mode 1–4 Pemain · Kelas 1–6 · 1 Buah = 1 Poin
       </footer>
 
       {/* Modal CARA BERMAIN */}
@@ -442,12 +502,12 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                   </li>
                   <li>
                     Pilih tingkat kesulitan hutan: <strong>EASY</strong> (20 detik),{' '}
-                    <strong>MEDIUM</strong> (15 detik), <strong>HARD</strong> (10 detik), atau{' '}
-                    <strong>EXTREME</strong> (7 detik).
+                    <strong>MEDIUM</strong> (15 detik), <strong>HARD</strong> (10 detik),{' '}
+                    <strong>EXTREME</strong> (7 detik), atau <strong>IMPOSSIBLE</strong> (5 detik).
                   </li>
                   <li>
-                    Klik <strong>kotak harta karun</strong> yang tersebar di hutan dan jawab soal
-                    Bahasa Indonesia sebelum waktu habis!
+                    Ketuk atau klik <strong>kotak harta karun</strong> yang tersebar di hutan (atau
+                    ketuk tanah untuk berjalan) dan jawab soal Bahasa Indonesia sebelum waktu habis!
                   </li>
                   <li>
                     <strong>Semakin cepat menjawab benar, semakin banyak buah yang didapat:</strong>{' '}
@@ -459,10 +519,11 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                     <strong>reward spesial</strong> dan skormu masuk ke <strong>Leaderboard</strong>!
                   </li>
                   <li>
-                    <strong>Mode Multiplayer (2 Pemain Layar Terbagi):</strong> Pemain Kiri berjalan
-                    dengan tombol <strong>A, S, W, D</strong> dan menekan <strong>SPACE</strong> untuk
-                    membuka kotak &amp; memilih jawaban. Pemain Kanan bermain menggunakan{' '}
-                    <strong>Mouse</strong>.
+                    <strong>Mode Multiplayer (2, 3, atau 4 Pemain Layar Terbagi):</strong> Mendukung
+                    sentuhan bersamaan di <strong>layar sentuh &amp; proyektor interaktif</strong>—masing-masing
+                    pemain cukup mengetuk area layarnya secara langsung! Jika memakai keyboard/mouse:
+                    P1 (<strong>ASWD + SPACE</strong>), P2 pada 3P/4P (<strong>Panah + ENTER</strong>
+                    ), P3 pada 4P (<strong>IJKL + O</strong>), dan layar terakhir (<strong>Mouse</strong>).
                   </li>
                 </ol>
               </div>
@@ -523,13 +584,13 @@ export const StartMenu: React.FC<StartMenuProps> = ({
         />
       )}
 
-      {/* Modal Ganti Avatar Keduanya (Multiplayer) */}
+      {/* Modal Ganti Avatar Pemain (Multiplayer 2-4P) */}
       {showDualProfileModal && (
         <DualProfileModal
-          profile1={profile}
-          profile2={profile2}
-          onSave={(updated1, updated2) => {
-            onUpdateDualProfiles(updated1, updated2);
+          playerCount={playerCount}
+          profiles={profiles}
+          onSave={(updated) => {
+            onUpdateAllProfiles(updated);
             setShowDualProfileModal(false);
           }}
           onClose={() => setShowDualProfileModal(false)}

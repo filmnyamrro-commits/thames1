@@ -7,9 +7,30 @@
 }
 
 @layer base {
+  html,
+  body {
+    touch-action: manipulation;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-family: var(--font-sans);
     overflow-x: hidden;
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   h1, h2, h3, .font-display {
@@ -168,6 +189,17 @@
   }
 }
 
+@keyframes tapRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.65);
+    opacity: 0;
+  }
+}
+
 .animate-float-slow {
   animation: floatSlow 3.4s ease-in-out infinite;
 }
@@ -208,6 +240,10 @@
   animation: podiumRise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-tap-ripple {
+  animation: tapRipple 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
   .animate-chest-bob,
@@ -218,7 +254,8 @@
   .animate-sad-slump,
   .animate-character-dance,
   .animate-note-float,
-  .animate-podium-rise {
+  .animate-podium-rise,
+  .animate-tap-ripple {
     animation: none !important;
   }
 }

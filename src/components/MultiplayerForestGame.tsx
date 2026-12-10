@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   Keyboard,
+  Maximize2,
+  Minimize2,
   MousePointerClick,
   PackageOpen,
   Pause,
@@ -13,8 +15,18 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ALL_FOODS, LEVEL_CONFIGS, shuffleArray } from '../data/questions';
-import { DifficultyLevel, FoodType, ForestChest, PlayerProfile, Question } from '../types/game';
+import {
+  DifficultyLevel,
+  FoodType,
+  ForestChest,
+  KeyboardScheme,
+  MultiplayerPlayerCount,
+  PlayerProfile,
+  Question,
+} from '../types/game';
+import { getPlayerControlMeta } from '../utils/multiplayer';
 import { soundFX } from '../utils/sound';
+import { createInstantTapHandlers } from '../utils/touch';
 import { AdventurerSprite } from './AdventurerSprite';
 import { AvatarIllustration } from './AvatarIllustrations';
 import { BerryBushes } from './BerryBushes';
@@ -28,7 +40,7 @@ import { PauseModal } from './PauseModal';
 import { QuestionModal } from './QuestionModal';
 import { TreasureChest } from './TreasureChest';
 
-interface PlayerRunResult {
+export interface PlayerRunResult {
   foods: FoodType[];
   correct: number;
   wrong: number;
@@ -36,16 +48,19 @@ interface PlayerRunResult {
 }
 
 interface MultiplayerForestGameProps {
-  profile1: PlayerProfile;
-  profile2: PlayerProfile;
+  playerCount: MultiplayerPlayerCount;
+  profiles: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile];
   level: DifficultyLevel;
-  questions1: Question[];
-  questions2: Question[];
+  questionSets: [Question[], Question[], Question[], Question[]];
   isMuted: boolean;
   onToggleMute: () => void;
-  onUpdateDualProfiles: (updated1: PlayerProfile, updated2: PlayerProfile) => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  onUpdateAllProfiles: (
+    updated: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile]
+  ) => void;
   onExitToMenu: () => void;
-  onGameComplete: (p1: PlayerRunResult, p2: PlayerRunResult) => void;
+  onGameComplete: (results: PlayerRunResult[]) => void;
 }
 
 interface FlyingFoodState {
@@ -84,124 +99,152 @@ function createInitialChests(questions: Question[]): ForestChest[] {
   }));
 }
 
-export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
-  profile1,
-  profile2,
+function getMovementInputForScheme(
+  pressed: Set<string>,
+  scheme: KeyboardScheme
+): { dx: number; dy: number } {
+  let dx = 0;
+  let dy = 0;
+
+  if (scheme === 'wasd') {
+    if (pressed.has('w')) dy -= 1;
+    if (pressed.has('s')) dy += 1;
+    if (pressed.has('a')) dx -= 1;
+    if (pressed.has('d')) dx += 1;
+  } else if (scheme === 'arrows') {
+    if (pressed.has('arrowup')) dy -= 1;
+    if (pressed.has('arrowdown')) dy += 1;
+    if (pressed.has('arrowleft')) dx -= 1;
+    if (pressed.has('arrowright')) dx += 1;
+  } else if (scheme === 'ijkl') {
+    if (pressed.has('i')) dy -= 1;
+    if (pressed.has('k')) dy += 1;
+    if (pressed.has('j')) dx -= 1;
+    if (pressed.has('l')) dx += 1;
+  }
+
+  return { dx, dy };
+}
+
+function isActionKeyForScheme(e: KeyboardEvent, scheme: KeyboardScheme): boolean {
+  if (scheme === 'wasd') return e.code === 'Space';
+  if (scheme === 'arrows') return e.key === 'Enter';
+  return e.key.toLowerCase() === 'o';
+}
+
+function isMovementKeyForScheme(keyLower: string, scheme: KeyboardScheme): boolean {
+  if (scheme === 'wasd') {
+    return keyLower === 'w' || keyLower === 'a' || keyLower === 's' || keyLower === 'd';
+  }
+  if (scheme === 'arrows') {
+    return (
+      keyLower === 'arrowup' ||
+      keyLower === 'arrowdown' ||
+      keyLower === 'arrowleft' ||
+      keyLower === 'arrowright'
+    );
+  }
+  return keyLower === 'i' || keyLower === 'j' || keyLower === 'k' || keyLower === 'l';
+}
+
+interface MultiplayerPaneProps {
+  playerIndex: number;
+  playerCount: MultiplayerPlayerCount;
+  profile: PlayerProfile;
+  level: DifficultyLevel;
+  questions: Question[];
+  globalPaused: boolean;
+  bgFailed: boolean;
+  onBgError: () => void;
+  ambientParticles: Array<{
+    id: number;
+    left: string;
+    top: string;
+    delay: string;
+    duration: string;
+  }>;
+  finishedCount: number;
+  onModalStateChange: (playerIndex: number, isOpen: boolean) => void;
+  onFinish: (playerIndex: number, result: PlayerRunResult) => void;
+}
+
+const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
+  playerIndex,
+  playerCount,
+  profile,
   level,
-  questions1,
-  questions2,
-  isMuted,
-  onToggleMute,
-  onUpdateDualProfiles,
-  onExitToMenu,
-  onGameComplete,
+  questions,
+  globalPaused,
+  bgFailed,
+  onBgError,
+  ambientParticles,
+  finishedCount,
+  onModalStateChange,
+  onFinish,
 }) => {
   const levelConfig = LEVEL_CONFIGS[level];
+  const control = getPlayerControlMeta(playerIndex, playerCount);
+  const scheme = control.scheme;
+  const isKbControlled = scheme !== null;
+  const isCompactQuadrant = playerCount >= 3;
 
-  // Shared pause / modal controls
-  const [isPaused, setIsPaused] = useState(false);
-  const [showConfirmExit, setShowConfirmExit] = useState(false);
-  const [showDualAvatarModal, setShowDualAvatarModal] = useState(false);
-  const [bgFailed, setBgFailed] = useState(false);
+  const [chests, setChests] = useState<ForestChest[]>(() => createInitialChests(questions));
+  const [pos, setPos] = useState<{ x: number; y: number }>({ x: 50, y: 62 });
+  const [facingLeft, setFacingLeft] = useState(false);
+  const [isMoving, setIsMoving] = useState(false);
+  const [activeChestIdx, setActiveChestIdx] = useState<number | null>(null);
+  const [modalChestIdx, setModalChestIdx] = useState<number | null>(null);
+  const [foods, setFoods] = useState<FoodType[]>([]);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [hunger, setHunger] = useState(70);
+  const [basketBounce, setBasketBounce] = useState(false);
+  const [flyingFood, setFlyingFood] = useState<FlyingFoodState | null>(null);
+  const [flyingBerries, setFlyingBerries] = useState<FlyingFoodState[]>([]);
+  const [tapRipples, setTapRipples] = useState<Array<{ id: number; xPercent: number; yPercent: number }>>([]);
+  const [promptMsg, setPromptMsg] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
 
-  // Player 1 (Left - Keyboard WASD + Space)
-  const [p1Chests, setP1Chests] = useState<ForestChest[]>(() => createInitialChests(questions1));
-  const [p1Pos, setP1Pos] = useState<{ x: number; y: number }>({ x: 50, y: 62 });
-  const [p1FacingLeft, setP1FacingLeft] = useState(false);
-  const [p1IsMoving, setP1IsMoving] = useState(false);
-  const [p1ActiveChestIdx, setP1ActiveChestIdx] = useState<number | null>(null);
-  const [p1ModalChestIdx, setP1ModalChestIdx] = useState<number | null>(null);
-  const [p1Foods, setP1Foods] = useState<FoodType[]>([]);
-  const [p1Correct, setP1Correct] = useState(0);
-  const [p1Wrong, setP1Wrong] = useState(0);
-  const [p1Hunger, setP1Hunger] = useState(70);
-  const [p1BasketBounce, setP1BasketBounce] = useState(false);
-  const [p1FlyingFood, setP1FlyingFood] = useState<FlyingFoodState | null>(null);
-  const [p1PromptMsg, setP1PromptMsg] = useState<string | null>(null);
-  const [p1Done, setP1Done] = useState(false);
-
-  // Player 2 (Right - Mouse)
-  const [p2Chests, setP2Chests] = useState<ForestChest[]>(() => createInitialChests(questions2));
-  const [p2Pos, setP2Pos] = useState<{ x: number; y: number }>({ x: 50, y: 62 });
-  const [p2FacingLeft, setP2FacingLeft] = useState(false);
-  const [p2IsMoving, setP2IsMoving] = useState(false);
-  const [p2ActiveChestIdx, setP2ActiveChestIdx] = useState<number | null>(null);
-  const [p2ModalChestIdx, setP2ModalChestIdx] = useState<number | null>(null);
-  const [p2Foods, setP2Foods] = useState<FoodType[]>([]);
-  const [p2Correct, setP2Correct] = useState(0);
-  const [p2Wrong, setP2Wrong] = useState(0);
-  const [p2Hunger, setP2Hunger] = useState(70);
-  const [p2BasketBounce, setP2BasketBounce] = useState(false);
-  const [p2FlyingFood, setP2FlyingFood] = useState<FlyingFoodState | null>(null);
-  const [p2FlyingBerries, setP2FlyingBerries] = useState<FlyingFoodState[]>([]);
-  const [p2Done, setP2Done] = useState(false);
-
-  const p1BasketRef = useRef<HTMLDivElement | null>(null);
-  const p2BasketRef = useRef<HTMLDivElement | null>(null);
-  const p1PaneRef = useRef<HTMLDivElement | null>(null);
-  const p2PaneRef = useRef<HTMLDivElement | null>(null);
-
-  const p1FoodsRef = useRef<FoodType[]>([]);
-  const p2FoodsRef = useRef<FoodType[]>([]);
-  const p1ResultRef = useRef<PlayerRunResult | null>(null);
-  const p2ResultRef = useRef<PlayerRunResult | null>(null);
-  const p2CheatedRef = useRef(false);
-  const completionTriggeredRef = useRef(false);
-
+  const paneRef = useRef<HTMLDivElement | null>(null);
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
+  const basketRef = useRef<HTMLDivElement | null>(null);
+  const lastTapMapRef = useRef<Record<string, number>>({});
+  const foodsRef = useRef<FoodType[]>([]);
+  const cheatedRef = useRef(false);
   const pressedKeysRef = useRef<Set<string>>(new Set());
-  const p1PosRef = useRef<{ x: number; y: number }>({ x: 50, y: 62 });
+  const posRef = useRef<{ x: number; y: number }>({ x: 50, y: 62 });
+  const timersRef = useRef<number[]>([]);
 
-  const globalPaused = isPaused || showConfirmExit || showDualAvatarModal;
+  const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    timersRef.current.push(id);
+    return id;
+  }, []);
 
-  const p1OpenedCount = p1Chests.filter((c) => c.status !== 'closed').length;
-  const p2OpenedCount = p2Chests.filter((c) => c.status !== 'closed').length;
-
-  // Ambient particles shared lightly
-  const ambientParticles = useMemo(
-    () =>
-      Array.from(
-        { length: level === 'extreme' ? 12 : level === 'hard' ? 10 : 6 },
-        (_, i) => ({
-        id: i,
-        left: `${10 + ((i * 15) % 82)}%`,
-        top: `${12 + ((i * 19) % 72)}%`,
-        delay: `${(i * 0.65).toFixed(2)}s`,
-        duration: `${4 + (i % 3) * 1.4}s`,
-      })),
-    [level]
-  );
-
-  // Sync music mode when either player has an open question modal
   useEffect(() => {
-    const anyModalOpen = p1ModalChestIdx !== null || p2ModalChestIdx !== null;
-    soundFX.setMusicMode(anyModalOpen && !globalPaused ? 'timer' : 'forest');
     return () => {
-      soundFX.setTimerUrgent(false);
-      soundFX.setMusicMode('forest');
+      for (const id of timersRef.current) {
+        window.clearTimeout(id);
+      }
+      timersRef.current = [];
     };
-  }, [p1ModalChestIdx, p2ModalChestIdx, globalPaused]);
+  }, []);
 
-  // Check if both players are done
-  const tryFinalizeMatch = useCallback(() => {
-    if (completionTriggeredRef.current) return;
-    if (p1ResultRef.current && p2ResultRef.current) {
-      completionTriggeredRef.current = true;
-      const r1 = p1ResultRef.current;
-      const r2 = p2ResultRef.current;
-      window.setTimeout(() => {
-        onGameComplete(r1, r2);
-      }, 650);
-    }
-  }, [onGameComplete]);
+  useEffect(() => {
+    onModalStateChange(playerIndex, modalChestIdx !== null);
+  }, [modalChestIdx, onModalStateChange, playerIndex]);
 
-  // Nearest closed chest to Player 1 for Space interaction
-  const p1NearestChestIndex = useMemo(() => {
+  const openedCount = chests.filter((c) => c.status !== 'closed').length;
+
+  // Nearest closed chest for keyboard players
+  const nearestChestIndex = useMemo(() => {
+    if (!isKbControlled) return null;
     let bestIdx: number | null = null;
-    let bestDistSq = 16 * 16; // Generous 16% proximity radius
-    for (const c of p1Chests) {
+    let bestDistSq = 17 * 17;
+    for (const c of chests) {
       if (c.status !== 'closed') continue;
-      const dx = c.xPercent - p1Pos.x;
-      const dy = c.yPercent - p1Pos.y;
+      const dx = c.xPercent - pos.x;
+      const dy = c.yPercent - pos.y;
       const dSq = dx * dx + dy * dy;
       if (dSq <= bestDistSq) {
         bestDistSq = dSq;
@@ -209,141 +252,117 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
       }
     }
     return bestIdx;
-  }, [p1Chests, p1Pos]);
+  }, [chests, pos, isKbControlled]);
 
-  const handleOpenP1Chest = useCallback(
+  const openKeyboardChest = useCallback(
     (chest: ForestChest) => {
       if (
         chest.status !== 'closed' ||
-        p1ActiveChestIdx !== null ||
-        p1ModalChestIdx !== null ||
+        activeChestIdx !== null ||
+        modalChestIdx !== null ||
         globalPaused ||
-        p1FlyingFood !== null ||
-        p1Done
+        flyingFood !== null ||
+        done
       ) {
         return;
       }
       soundFX.playChestOpen();
-      setP1ActiveChestIdx(chest.index);
-      setP1FacingLeft(chest.xPercent < p1PosRef.current.x);
+      setActiveChestIdx(chest.index);
+      setFacingLeft(chest.xPercent < posRef.current.x);
       const offsetX = chest.xPercent > 50 ? chest.xPercent - 7 : chest.xPercent + 7;
       const targetPos = {
         x: Math.max(8, Math.min(92, offsetX)),
         y: Math.min(88, chest.yPercent + 5),
       };
-      p1PosRef.current = targetPos;
-      setP1Pos(targetPos);
-      setP1IsMoving(false);
+      posRef.current = targetPos;
+      setPos(targetPos);
+      setIsMoving(false);
 
-      window.setTimeout(() => {
-        setP1ModalChestIdx(chest.index);
+      scheduleTimeout(() => {
+        setModalChestIdx(chest.index);
       }, 220);
     },
-    [p1ActiveChestIdx, p1ModalChestIdx, globalPaused, p1FlyingFood, p1Done]
+    [activeChestIdx, modalChestIdx, globalPaused, flyingFood, done, scheduleTimeout]
   );
 
-  // Smooth 60fps WASD walking + Space interaction for Left Player (Player 1)
+  // Smooth 60fps keyboard walking & chest activation for assigned scheme
   useEffect(() => {
+    if (!scheme) return;
+
     const canWalk =
       !globalPaused &&
-      p1ModalChestIdx === null &&
-      p1ActiveChestIdx === null &&
-      !p1Done &&
-      p1FlyingFood === null;
+      modalChestIdx === null &&
+      activeChestIdx === null &&
+      flyingFood === null &&
+      !done;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const targetEl = e.target as HTMLElement | null;
-      if (
-        targetEl &&
-        (targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA')
-      ) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      const keyLower = e.key.toLowerCase();
+
+      if (isMovementKeyForScheme(keyLower, scheme)) {
+        if (canWalk) {
+          e.preventDefault();
+          pressedKeysRef.current.add(keyLower);
+        }
         return;
       }
 
-      if (!canWalk) return;
-
-      const key = e.key.toLowerCase();
-      if (key === 'w' || key === 'a' || key === 's' || key === 'd') {
+      if (isActionKeyForScheme(e, scheme) && !e.repeat && canWalk) {
         e.preventDefault();
-        pressedKeysRef.current.add(key);
-        return;
-      }
-
-      if (e.code === 'Space' && !e.repeat) {
-        e.preventDefault();
-        if (p1NearestChestIndex !== null) {
-          const targetChest = p1Chests[p1NearestChestIndex];
-          if (targetChest && targetChest.status === 'closed') {
-            pressedKeysRef.current.clear();
-            handleOpenP1Chest(targetChest);
-          }
+        if (nearestChestIndex !== null) {
+          openKeyboardChest(chests[nearestChestIndex]);
         } else {
-          setP1PromptMsg('Dekati kotak dengan WASD dulu, lalu tekan SPACE!');
-          window.setTimeout(() => {
-            setP1PromptMsg(null);
-          }, 1600);
+          soundFX.playButtonClick();
+          const btnName = control.chestPromptBadge.replace('!', '');
+          setPromptMsg(`Dekati kotak harta karun dulu, lalu tekan ${btnName}!`);
+          scheduleTimeout(() => setPromptMsg(null), 1600);
         }
       }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      if (key === 'w' || key === 'a' || key === 's' || key === 'd') {
-        pressedKeysRef.current.delete(key);
-      }
+      const keyLower = e.key.toLowerCase();
+      pressedKeysRef.current.delete(keyLower);
     };
 
     const handleBlur = () => {
       pressedKeysRef.current.clear();
+      setIsMoving(false);
     };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
 
-    if (!canWalk) {
-      pressedKeysRef.current.clear();
-      setP1IsMoving(false);
-      return () => {
-        window.removeEventListener('keydown', handleKeyDown);
-        window.removeEventListener('keyup', handleKeyUp);
-        window.removeEventListener('blur', handleBlur);
-      };
-    }
-
     let rafId = 0;
     let lastTime = performance.now();
-    const SPEED = 42; // % per second
+    const SPEED = 38;
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      const keys = pressedKeysRef.current;
-      let dx = 0;
-      let dy = 0;
-      if (keys.has('a')) dx -= 1;
-      if (keys.has('d')) dx += 1;
-      if (keys.has('w')) dy -= 1;
-      if (keys.has('s')) dy += 1;
-
-      if (dx !== 0 || dy !== 0) {
-        const len = Math.hypot(dx, dy);
-        const nx = (dx / len) * SPEED * dt;
-        const ny = (dy / len) * SPEED * dt;
-
-        if (dx < 0) setP1FacingLeft(true);
-        if (dx > 0) setP1FacingLeft(false);
-
-        const nextPos = {
-          x: Math.max(6, Math.min(94, p1PosRef.current.x + nx)),
-          y: Math.max(18, Math.min(88, p1PosRef.current.y + ny)),
-        };
-        p1PosRef.current = nextPos;
-        setP1Pos(nextPos);
-        setP1IsMoving(true);
+      if (canWalk && pressedKeysRef.current.size > 0) {
+        const { dx, dy } = getMovementInputForScheme(pressedKeysRef.current, scheme);
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy);
+          const nx = dx / len;
+          const ny = dy / len;
+          const nextX = Math.max(7, Math.min(93, posRef.current.x + nx * SPEED * dt));
+          const nextY = Math.max(18, Math.min(89, posRef.current.y + ny * SPEED * dt));
+          posRef.current = { x: nextX, y: nextY };
+          setPos({ x: nextX, y: nextY });
+          if (dx < 0) setFacingLeft(true);
+          if (dx > 0) setFacingLeft(false);
+          setIsMoving(true);
+        } else {
+          setIsMoving(false);
+        }
       } else {
-        setP1IsMoving(false);
+        setIsMoving(false);
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -358,238 +377,175 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
       window.removeEventListener('blur', handleBlur);
     };
   }, [
+    scheme,
     globalPaused,
-    p1ModalChestIdx,
-    p1ActiveChestIdx,
-    p1Done,
-    p1FlyingFood,
-    p1NearestChestIndex,
-    p1Chests,
-    handleOpenP1Chest,
+    modalChestIdx,
+    activeChestIdx,
+    flyingFood,
+    done,
+    nearestChestIndex,
+    chests,
+    openKeyboardChest,
+    control.chestPromptBadge,
+    scheduleTimeout,
   ]);
 
-  const handleResolveP1Question = (
-    won: boolean,
-    earnedCount: number,
-    originRect: DOMRect | null
-  ) => {
-    if (p1ModalChestIdx === null) return;
-    const resolvedIdx = p1ModalChestIdx;
-    const chestFood = p1Chests[resolvedIdx].food;
-
-    const updatedChests = p1Chests.map((c) =>
-      c.index === resolvedIdx
-        ? {
-            ...c,
-            status: won ? ('won' as const) : ('missed' as const),
-            earnedCount: won ? earnedCount : 0,
-          }
-        : c
-    );
-    setP1Chests(updatedChests);
-    setP1ModalChestIdx(null);
-    setP1ActiveChestIdx(null);
-
-    const remaining = updatedChests.filter((c) => c.status === 'closed').length;
-
-    if (won && earnedCount > 0) {
-      const gainedFruits = Array.from({ length: earnedCount }, () => chestFood);
-      const nextCorrect = p1Correct + 1;
-      setP1Correct(nextCorrect);
-      setP1Hunger((prev) => Math.min(100, prev + 15));
-
-      const basketRect = p1BasketRef.current?.getBoundingClientRect();
-      const paneRect = p1PaneRef.current?.getBoundingClientRect();
-      if (basketRect) {
-        const startX = originRect
-          ? originRect.left + originRect.width / 2
-          : paneRect
-          ? paneRect.left + paneRect.width / 2
-          : window.innerWidth * 0.25;
-        const startY = originRect
-          ? originRect.top + originRect.height / 2
-          : window.innerHeight / 2;
-
-        setP1FlyingFood({
-          id: Date.now(),
-          food: chestFood,
-          count: earnedCount,
-          startX,
-          startY,
-          endX: basketRect.left + basketRect.width / 2,
-          endY: basketRect.top + basketRect.height / 2,
-        });
-
-        window.setTimeout(() => {
-          soundFX.playBasketDrop();
-          const updatedFoods = [...p1FoodsRef.current, ...gainedFruits];
-          p1FoodsRef.current = updatedFoods;
-          setP1Foods(updatedFoods);
-          setP1FlyingFood(null);
-          setP1BasketBounce(true);
-          window.setTimeout(() => setP1BasketBounce(false), 500);
-
-          if (remaining === 0) {
-            setP1Done(true);
-            p1ResultRef.current = {
-              foods: updatedFoods,
-              correct: nextCorrect,
-              wrong: p1Wrong,
-              cheated: false,
-            };
-            tryFinalizeMatch();
-          }
-        }, 560);
-      } else {
-        const updatedFoods = [...p1FoodsRef.current, ...gainedFruits];
-        p1FoodsRef.current = updatedFoods;
-        setP1Foods(updatedFoods);
-        if (remaining === 0) {
-          setP1Done(true);
-          p1ResultRef.current = {
-            foods: updatedFoods,
-            correct: nextCorrect,
-            wrong: p1Wrong,
-            cheated: false,
-          };
-          tryFinalizeMatch();
-        }
-      }
-    } else {
-      const nextWrong = p1Wrong + 1;
-      setP1Wrong(nextWrong);
-      setP1Hunger((prev) => Math.max(0, prev - 15));
-      if (remaining === 0) {
-        setP1Done(true);
-        p1ResultRef.current = {
-          foods: p1FoodsRef.current,
-          correct: p1Correct,
-          wrong: nextWrong,
-          cheated: false,
-        };
-        tryFinalizeMatch();
-      }
-    }
-  };
-
-  // Player 2 (Right - Mouse Controlled)
-  const handleP2ChestClick = (chest: ForestChest) => {
+  // Direct tap/click on any chest (works on touch screens for every player)
+  const handleTapChest = (chest: ForestChest) => {
     if (
       chest.status !== 'closed' ||
-      p2ActiveChestIdx !== null ||
-      p2ModalChestIdx !== null ||
+      activeChestIdx !== null ||
+      modalChestIdx !== null ||
       globalPaused ||
-      p2FlyingFood !== null ||
-      p2Done
+      flyingFood !== null ||
+      done
     ) {
       return;
     }
 
     soundFX.playChestOpen();
-    setP2ActiveChestIdx(chest.index);
-    setP2FacingLeft(chest.xPercent < p2Pos.x);
-    setP2IsMoving(true);
+    setActiveChestIdx(chest.index);
+    setFacingLeft(chest.xPercent < posRef.current.x);
+    setIsMoving(true);
+
     const offsetX = chest.xPercent > 50 ? chest.xPercent - 7 : chest.xPercent + 7;
-    setP2Pos({
+    const nextPos = {
       x: Math.max(8, Math.min(92, offsetX)),
       y: Math.min(88, chest.yPercent + 5),
-    });
+    };
+    posRef.current = nextPos;
+    setPos(nextPos);
 
-    window.setTimeout(() => {
-      setP2IsMoving(false);
-      setP2ModalChestIdx(chest.index);
+    scheduleTimeout(() => {
+      setIsMoving(false);
+      setModalChestIdx(chest.index);
+    }, 300);
+  };
+
+  // Tap/click on empty forest floor inside this player's pane to walk
+  const handlePaneGroundTap = (
+    e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>
+  ) => {
+    if (
+      modalChestIdx !== null ||
+      activeChestIdx !== null ||
+      globalPaused ||
+      flyingFood !== null ||
+      done
+    ) {
+      return;
+    }
+
+    const box = stageBoxRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0 || box.height === 0) return;
+
+    const rawX = ((e.clientX - box.left) / box.width) * 100;
+    const rawY = ((e.clientY - box.top) / box.height) * 100;
+    const nextX = Math.max(7, Math.min(93, rawX));
+    const nextY = Math.max(18, Math.min(89, rawY));
+
+    const rippleId = Date.now() + Math.random();
+    setTapRipples((prev) => [...prev.slice(-3), { id: rippleId, xPercent: nextX, yPercent: nextY }]);
+    scheduleTimeout(() => {
+      setTapRipples((prev) => prev.filter((r) => r.id !== rippleId));
+    }, 440);
+
+    setFacingLeft(nextX < posRef.current.x);
+    posRef.current = { x: nextX, y: nextY };
+    setPos({ x: nextX, y: nextY });
+    setIsMoving(true);
+    scheduleTimeout(() => {
+      setIsMoving(false);
     }, 260);
   };
 
-  const handleP2PickBerry = useCallback(
-    (originRect: DOMRect | null) => {
-      if (
-        p2ModalChestIdx !== null ||
-        p2ActiveChestIdx !== null ||
-        globalPaused ||
-        p2Done ||
-        p2Chests.every((c) => c.status !== 'closed')
-      ) {
-        return;
-      }
-
-      p2CheatedRef.current = true;
-      const nextFoods: FoodType[] = [...p2FoodsRef.current, 'beri'];
-      p2FoodsRef.current = nextFoods;
-      setP2Foods(nextFoods);
-
-      setP2BasketBounce(true);
-      window.setTimeout(() => setP2BasketBounce(false), 450);
-
-      const basketRect = p2BasketRef.current?.getBoundingClientRect();
-      if (basketRect && originRect) {
-        const berryId = Date.now() + Math.random();
-        setP2FlyingBerries((prev) => [
-          ...prev.slice(-6),
-          {
-            id: berryId,
-            food: 'beri',
-            count: 1,
-            startX: originRect.left + originRect.width / 2,
-            startY: originRect.top + originRect.height / 2,
-            endX: basketRect.left + basketRect.width / 2,
-            endY: basketRect.top + basketRect.height / 2,
-          },
-        ]);
-
-        window.setTimeout(() => {
-          setP2FlyingBerries((prev) => prev.filter((item) => item.id !== berryId));
-        }, 460);
-      }
-    },
-    [p2ModalChestIdx, p2ActiveChestIdx, globalPaused, p2Done, p2Chests]
+  const paneGroundTapHandlers = createInstantTapHandlers<HTMLDivElement>(
+    lastTapMapRef.current,
+    `pane-ground-${playerIndex}`,
+    handlePaneGroundTap,
+    { stopPropagation: false }
   );
 
-  const handleResolveP2Question = (
+  // Picking berries via touch/click inside pane
+  const handlePickBerry = (originRect: DOMRect | null) => {
+    if (done || globalPaused || modalChestIdx !== null || activeChestIdx !== null) return;
+    cheatedRef.current = true;
+    const updatedFoods: FoodType[] = [...foodsRef.current, 'beri'];
+    foodsRef.current = updatedFoods;
+    setFoods(updatedFoods);
+    setHunger((prev) => Math.min(100, prev + 10));
+
+    const basketRect = basketRef.current?.getBoundingClientRect();
+    if (originRect && basketRect) {
+      const id = Date.now() + Math.random();
+      setFlyingBerries((prev) => [
+        ...prev,
+        {
+          id,
+          food: 'beri',
+          count: 1,
+          startX: originRect.left + originRect.width / 2,
+          startY: originRect.top + originRect.height / 2,
+          endX: basketRect.left + basketRect.width / 2,
+          endY: basketRect.top + basketRect.height / 2,
+        },
+      ]);
+      scheduleTimeout(() => {
+        setFlyingBerries((prev) => prev.filter((b) => b.id !== id));
+        setBasketBounce(true);
+        scheduleTimeout(() => setBasketBounce(false), 380);
+      }, 460);
+    }
+  };
+
+  const handleResolveQuestion = (
     won: boolean,
     earnedCount: number,
     originRect: DOMRect | null
   ) => {
-    if (p2ModalChestIdx === null) return;
-    const resolvedIdx = p2ModalChestIdx;
-    const chestFood = p2Chests[resolvedIdx].food;
+    if (modalChestIdx === null) return;
+    const chestIndex = modalChestIdx;
+    const chest = chests[chestIndex];
+    setModalChestIdx(null);
+    setActiveChestIdx(null);
 
-    const updatedChests = p2Chests.map((c) =>
-      c.index === resolvedIdx
+    const nextChests = chests.map((c) =>
+      c.index === chestIndex
         ? {
             ...c,
-            status: won ? ('won' as const) : ('missed' as const),
+            status: (won ? 'won' : 'missed') as 'won' | 'missed',
             earnedCount: won ? earnedCount : 0,
           }
         : c
     );
-    setP2Chests(updatedChests);
-    setP2ModalChestIdx(null);
-    setP2ActiveChestIdx(null);
-
-    const remaining = updatedChests.filter((c) => c.status === 'closed').length;
+    setChests(nextChests);
+    const remaining = nextChests.filter((c) => c.status === 'closed').length;
 
     if (won && earnedCount > 0) {
-      const gainedFruits = Array.from({ length: earnedCount }, () => chestFood);
-      const nextCorrect = p2Correct + 1;
-      setP2Correct(nextCorrect);
-      setP2Hunger((prev) => Math.min(100, prev + 15));
+      const nextCorrect = correctCount + 1;
+      setCorrectCount(nextCorrect);
+      setHunger((prev) => Math.min(100, prev + 15));
 
-      const basketRect = p2BasketRef.current?.getBoundingClientRect();
-      const paneRect = p2PaneRef.current?.getBoundingClientRect();
+      const added: FoodType[] = Array.from({ length: earnedCount }, () => chest.food);
+      const updatedFoods = [...foodsRef.current, ...added];
+
+      const basketRect = basketRef.current?.getBoundingClientRect();
+      const paneRect = paneRef.current?.getBoundingClientRect();
+      const startX = originRect
+        ? originRect.left + originRect.width / 2
+        : paneRect
+        ? paneRect.left + paneRect.width / 2
+        : window.innerWidth / 2;
+      const startY = originRect
+        ? originRect.top + originRect.height / 2
+        : paneRect
+        ? paneRect.top + paneRect.height / 2
+        : window.innerHeight / 2;
+
       if (basketRect) {
-        const startX = originRect
-          ? originRect.left + originRect.width / 2
-          : paneRect
-          ? paneRect.left + paneRect.width / 2
-          : window.innerWidth * 0.75;
-        const startY = originRect
-          ? originRect.top + originRect.height / 2
-          : window.innerHeight / 2;
-
-        setP2FlyingFood({
-          id: Date.now() + 1,
-          food: chestFood,
+        setFlyingFood({
+          id: Date.now() + playerIndex,
+          food: chest.food,
           count: earnedCount,
           startX,
           startY,
@@ -597,65 +553,467 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
           endY: basketRect.top + basketRect.height / 2,
         });
 
-        window.setTimeout(() => {
+        scheduleTimeout(() => {
           soundFX.playBasketDrop();
-          const updatedFoods = [...p2FoodsRef.current, ...gainedFruits];
-          p2FoodsRef.current = updatedFoods;
-          setP2Foods(updatedFoods);
-          setP2FlyingFood(null);
-          setP2BasketBounce(true);
-          window.setTimeout(() => setP2BasketBounce(false), 500);
+          foodsRef.current = updatedFoods;
+          setFoods(updatedFoods);
+          setFlyingFood(null);
+          setBasketBounce(true);
+          scheduleTimeout(() => setBasketBounce(false), 380);
 
           if (remaining === 0) {
-            setP2Done(true);
-            p2ResultRef.current = {
+            setDone(true);
+            onFinish(playerIndex, {
               foods: updatedFoods,
               correct: nextCorrect,
-              wrong: p2Wrong,
-              cheated: p2CheatedRef.current,
-            };
-            tryFinalizeMatch();
+              wrong: wrongCount,
+              cheated: cheatedRef.current,
+            });
           }
         }, 560);
       } else {
-        const updatedFoods = [...p2FoodsRef.current, ...gainedFruits];
-        p2FoodsRef.current = updatedFoods;
-        setP2Foods(updatedFoods);
+        foodsRef.current = updatedFoods;
+        setFoods(updatedFoods);
         if (remaining === 0) {
-          setP2Done(true);
-          p2ResultRef.current = {
+          setDone(true);
+          onFinish(playerIndex, {
             foods: updatedFoods,
             correct: nextCorrect,
-            wrong: p2Wrong,
-            cheated: p2CheatedRef.current,
-          };
-          tryFinalizeMatch();
+            wrong: wrongCount,
+            cheated: cheatedRef.current,
+          });
         }
       }
     } else {
-      const nextWrong = p2Wrong + 1;
-      setP2Wrong(nextWrong);
-      setP2Hunger((prev) => Math.max(0, prev - 15));
+      const nextWrong = wrongCount + 1;
+      setWrongCount(nextWrong);
+      setHunger((prev) => Math.max(0, prev - 15));
       if (remaining === 0) {
-        setP2Done(true);
-        p2ResultRef.current = {
-          foods: p2FoodsRef.current,
-          correct: p2Correct,
+        setDone(true);
+        onFinish(playerIndex, {
+          foods: foodsRef.current,
+          correct: correctCount,
           wrong: nextWrong,
-          cheated: p2CheatedRef.current,
-        };
-        tryFinalizeMatch();
+          cheated: cheatedRef.current,
+        });
       }
     }
   };
 
-  const p1ModalChest = p1ModalChestIdx !== null ? p1Chests[p1ModalChestIdx] : null;
-  const p2ModalChest = p2ModalChestIdx !== null ? p2Chests[p2ModalChestIdx] : null;
+  const modalChest = modalChestIdx !== null ? chests[modalChestIdx] : null;
 
   return (
-    <div className="relative h-screen min-h-[600px] w-full flex flex-col bg-emerald-950 overflow-hidden select-none">
+    <section
+      ref={paneRef}
+      aria-label={`Arena ${profile.name} (${control.shortControlLabel})`}
+      className="relative flex flex-col h-full min-h-0 overflow-hidden bg-emerald-950"
+    >
+      {/* Player Mini HUD */}
+      <div
+        className={`relative z-20 ${control.hudBgClass} backdrop-blur-sm border-b-2 ${
+          isCompactQuadrant ? 'px-2 py-1.5' : 'px-2.5 sm:px-3.5 py-2'
+        } flex flex-wrap items-center justify-between gap-1.5 text-white shrink-0`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <AvatarIllustration
+            avatarId={profile.avatarId}
+            className={`${isCompactQuadrant ? 'w-7 h-7' : 'w-8 h-8'} shrink-0`}
+          />
+          <div className="min-w-0 leading-tight">
+            <p className="font-display text-xs sm:text-sm font-bold text-amber-200 truncate max-w-[120px]">
+              {profile.name} (P{playerIndex + 1})
+            </p>
+            <p className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-100 whitespace-nowrap">
+              {isKbControlled ? (
+                <Keyboard className="w-3 h-3 text-amber-300" />
+              ) : (
+                <MousePointerClick className="w-3 h-3 text-amber-300" />
+              )}
+              <span>
+                {control.shortControlLabel} · Kls {profile.grade}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 tabular-nums">
+          <div className="flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg bg-black/30 border border-white/15 text-[10px] sm:text-xs font-bold">
+            <Utensils
+              className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
+                hunger < 35
+                  ? 'text-rose-400'
+                  : hunger < 60
+                  ? 'text-amber-300'
+                  : 'text-emerald-300'
+              }`}
+            />
+            <span>{hunger}%</span>
+          </div>
+
+          <div className="flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg bg-black/30 border border-white/15 text-[10px] sm:text-xs font-mono font-bold">
+            <PackageOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+            <span>
+              {openedCount}/{chests.length}
+            </span>
+          </div>
+
+          <div
+            ref={basketRef}
+            className={`flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg bg-amber-400 text-amber-950 font-mono text-xs font-bold border border-amber-700 ${
+              basketBounce ? 'animate-basket-bounce' : ''
+            }`}
+          >
+            <BasketIllustration foodCount={foods.length} className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+            <span>{foods.length}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Forest Stage */}
+      <div className="relative flex-1 min-h-0 overflow-hidden touch-none">
+        {!bgFailed ? (
+          <img
+            src={levelConfig.backdropUrl}
+            alt={`Latar hutan pemain ${playerIndex + 1} ${levelConfig.subtitle}`}
+            referrerPolicy="no-referrer"
+            draggable={false}
+            onError={onBgError}
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-emerald-600 via-emerald-800 to-emerald-950"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 bg-gradient-to-b ${levelConfig.themeTint} pointer-events-none`}
+        />
+
+        {/* Ambient Particles */}
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
+          {ambientParticles.map((p) =>
+            level === 'hard' || level === 'extreme' || level === 'impossible' ? (
+              <span
+                key={p.id}
+                className={`absolute w-2 h-2 rounded-full ${
+                  level === 'impossible'
+                    ? p.id % 2 === 0
+                      ? 'bg-rose-400 shadow-[0_0_10px_#FB7185]'
+                      : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
+                    : level === 'extreme'
+                    ? p.id % 2 === 0
+                      ? 'bg-fuchsia-300 shadow-[0_0_10px_#E879F9]'
+                      : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
+                    : 'bg-amber-300 shadow-[0_0_8px_#FCD34D]'
+                }`}
+                style={{
+                  left: p.left,
+                  top: p.top,
+                  animation: `fireflyGlow ${p.duration} ease-in-out ${p.delay} infinite`,
+                }}
+              />
+            ) : (
+              <span
+                key={p.id}
+                className="absolute w-2.5 h-1.5 rounded-full bg-lime-300/80 border border-emerald-800/30"
+                style={{
+                  left: p.left,
+                  top: '-5%',
+                  animation: `leafDrift ${Number.parseFloat(p.duration) + 3}s linear ${p.delay} infinite`,
+                }}
+              />
+            )
+          )}
+        </div>
+
+        {/* Props & Chests */}
+        <div
+          ref={stageBoxRef}
+          onPointerDown={paneGroundTapHandlers.onPointerDown}
+          onClick={paneGroundTapHandlers.onClick}
+          className="relative z-10 w-full h-full touch-none"
+        >
+          {/* Visual Touch Tap Ripples */}
+          {tapRipples.map((r) => (
+            <span
+              key={r.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute z-25 w-10 h-10 rounded-full border-3 border-amber-300 bg-amber-300/25 animate-tap-ripple"
+              style={{ left: `${r.xPercent}%`, top: `${r.yPercent}%` }}
+            />
+          ))}
+          <MusicalMushrooms />
+          <BerryBushes
+            disabled={
+              modalChestIdx !== null ||
+              activeChestIdx !== null ||
+              globalPaused ||
+              done ||
+              openedCount >= chests.length
+            }
+            onPickBerry={handlePickBerry}
+          />
+
+          {chests.map((chest) => (
+            <div
+              key={chest.index}
+              className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
+              style={{
+                left: `${chest.xPercent}%`,
+                top: `${chest.yPercent}%`,
+              }}
+            >
+              <TreasureChest
+                index={chest.index}
+                status={chest.status}
+                food={chest.food}
+                earnedCount={chest.earnedCount}
+                isActive={activeChestIdx === chest.index}
+                isKeyboardTarget={
+                  isKbControlled && modalChestIdx === null && nearestChestIndex === chest.index
+                }
+                keyboardTargetLabel={control.chestPromptBadge}
+                disableMouse={false}
+                compact={true}
+                onClick={() => handleTapChest(chest)}
+              />
+            </div>
+          ))}
+
+          <div
+            className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
+            style={{ left: '68%', top: '61%' }}
+          >
+            <HollowTree />
+          </div>
+
+          <ForestFrog paused={globalPaused || modalChestIdx !== null} />
+
+          <AdventurerSprite
+            xPercent={pos.x}
+            yPercent={pos.y}
+            facingLeft={facingLeft}
+            isMoving={isMoving}
+            isCelebrating={done}
+            isHungry={hunger < 60}
+            isVeryHungry={hunger < 35}
+            avatarId={profile.avatarId}
+          />
+        </div>
+
+        {/* Bottom Control Prompt */}
+        {!modalChest && !done && (
+          <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 px-2 w-full max-w-sm text-center">
+            <div className="inline-block px-2.5 py-1 rounded-xl bg-amber-50/95 border-2 border-amber-900/50 shadow text-[10px] sm:text-xs font-bold text-amber-950 truncate max-w-full">
+              {promptMsg
+                ? promptMsg
+                : isKbControlled && nearestChestIndex !== null
+                ? `Dekat Kotak #${nearestChestIndex + 1} · Tekan ${control.chestPromptBadge}`
+                : control.walkHint}
+            </div>
+          </div>
+        )}
+
+        {/* Contained Question Overlay */}
+        {modalChest && (
+          <QuestionModal
+            chest={modalChest}
+            timeLimitSeconds={levelConfig.timeLimitSeconds}
+            paused={globalPaused}
+            contained={true}
+            keyboardScheme={scheme}
+            manageAudioMode={false}
+            playerLabel={`${profile.name} (${control.positionLabel})`}
+            onResolve={handleResolveQuestion}
+          />
+        )}
+
+        {/* Finished Waiting Overlay */}
+        {done && (
+          <div className="absolute inset-0 z-[45] flex items-center justify-center p-3 bg-emerald-950/75 backdrop-blur-sm">
+            <div className="bg-amber-50 rounded-3xl border-4 border-amber-900 p-4 text-center max-w-xs shadow-xl">
+              <CheckCircle2 className="w-9 h-9 text-emerald-700 mx-auto mb-1.5" />
+              <h3 className="font-display text-lg font-bold text-amber-950 mb-1">
+                {profile.name} Selesai!
+              </h3>
+              <p className="font-mono text-base font-bold text-emerald-800 mb-1.5 tabular-nums">
+                {foods.length} Buah · {foods.length} Poin
+              </p>
+              <p className="text-xs text-stone-600 font-semibold">
+                {finishedCount >= playerCount
+                  ? 'Menghitung hasil pertandingan...'
+                  : 'Menunggu pemain lain menyelesaikan kotak...'}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Flying Food Animations */}
+      <AnimatePresence>
+        {flyingFood && (
+          <motion.div
+            key={`ff-${playerIndex}-${flyingFood.id}`}
+            initial={{
+              position: 'fixed',
+              left: flyingFood.startX - 24,
+              top: flyingFood.startY - 24,
+              scale: 1.25,
+              opacity: 1,
+              zIndex: 60,
+            }}
+            animate={{
+              left: flyingFood.endX - 18,
+              top: flyingFood.endY - 18,
+              scale: 0.55,
+              opacity: 0.95,
+            }}
+            exit={{ opacity: 0, scale: 0.25 }}
+            transition={{ duration: 0.54, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none flex items-center -space-x-3 drop-shadow-[0_6px_10px_rgba(0,0,0,0.4)]"
+          >
+            {Array.from({ length: flyingFood.count }).map((_, i) => (
+              <FoodIllustration key={i} type={flyingFood.food} className="w-10 h-10" />
+            ))}
+          </motion.div>
+        )}
+
+        {flyingBerries.map((berry) => (
+          <motion.div
+            key={berry.id}
+            initial={{
+              position: 'fixed',
+              left: berry.startX - 16,
+              top: berry.startY - 16,
+              scale: 1.1,
+              opacity: 1,
+              zIndex: 55,
+            }}
+            animate={{
+              left: berry.endX - 16,
+              top: berry.endY - 16,
+              scale: 0.55,
+              opacity: 0.9,
+            }}
+            exit={{ opacity: 0, scale: 0.25 }}
+            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.35)]"
+          >
+            <FoodIllustration type="beri" className="w-8 h-8" />
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </section>
+  );
+};
+
+export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
+  playerCount,
+  profiles,
+  level,
+  questionSets,
+  isMuted,
+  onToggleMute,
+  isFullscreen = false,
+  onToggleFullscreen,
+  onUpdateAllProfiles,
+  onExitToMenu,
+  onGameComplete,
+}) => {
+  const levelConfig = LEVEL_CONFIGS[level];
+
+  const [isPaused, setIsPaused] = useState(false);
+  const [showConfirmExit, setShowConfirmExit] = useState(false);
+  const [showDualAvatarModal, setShowDualAvatarModal] = useState(false);
+  const [bgFailed, setBgFailed] = useState(false);
+  const [openModalMap, setOpenModalMap] = useState<Record<number, boolean>>({});
+  const [finishedCount, setFinishedCount] = useState(0);
+
+  const resultsRef = useRef<Array<PlayerRunResult | null>>([null, null, null, null]);
+  const completionTriggeredRef = useRef(false);
+  const finishTimerRef = useRef<number | null>(null);
+
+  const globalPaused = isPaused || showConfirmExit || showDualAvatarModal;
+
+  useEffect(() => {
+    return () => {
+      if (finishTimerRef.current) window.clearTimeout(finishTimerRef.current);
+    };
+  }, []);
+
+  const ambientParticles = useMemo(
+    () =>
+      Array.from(
+        { length: level === 'impossible' ? 12 : level === 'extreme' ? 10 : level === 'hard' ? 8 : 5 },
+        (_, i) => ({
+          id: i,
+          left: `${10 + ((i * 15) % 82)}%`,
+          top: `${12 + ((i * 19) % 72)}%`,
+          delay: `${(i * 0.65).toFixed(2)}s`,
+          duration: `${4 + (i % 3) * 1.4}s`,
+        })
+      ),
+    [level]
+  );
+
+  // Sync music mode when any player has an open question modal
+  useEffect(() => {
+    const anyModalOpen = Object.values(openModalMap).some(Boolean);
+    soundFX.setMusicMode(anyModalOpen && !globalPaused ? 'timer' : 'forest');
+    return () => {
+      soundFX.setTimerUrgent(false);
+      soundFX.setMusicMode('forest');
+    };
+  }, [openModalMap, globalPaused]);
+
+  const handleModalStateChange = useCallback((idx: number, isOpen: boolean) => {
+    setOpenModalMap((prev) => {
+      if (Boolean(prev[idx]) === isOpen) return prev;
+      return { ...prev, [idx]: isOpen };
+    });
+  }, []);
+
+  const handlePlayerFinish = useCallback(
+    (idx: number, result: PlayerRunResult) => {
+      resultsRef.current[idx] = result;
+      let count = 0;
+      for (let i = 0; i < playerCount; i += 1) {
+        if (resultsRef.current[i] !== null) count += 1;
+      }
+      setFinishedCount(count);
+
+      if (count >= playerCount && !completionTriggeredRef.current) {
+        completionTriggeredRef.current = true;
+        const finalResults: PlayerRunResult[] = [];
+        for (let i = 0; i < playerCount; i += 1) {
+          finalResults.push(resultsRef.current[i]!);
+        }
+        finishTimerRef.current = window.setTimeout(() => {
+          onGameComplete(finalResults);
+        }, 650);
+      }
+    },
+    [onGameComplete, playerCount]
+  );
+
+  const gridClasses =
+    playerCount === 2
+      ? 'grid-cols-1 grid-rows-2 sm:grid-cols-2 sm:grid-rows-1'
+      : playerCount === 3
+      ? 'grid-cols-1 grid-rows-3 md:grid-cols-3 md:grid-rows-1'
+      : 'grid-cols-2 grid-rows-2';
+
+  const playerIndices = Array.from({ length: playerCount }, (_, idx) => idx);
+
+  return (
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative h-dvh min-h-[540px] w-full flex flex-col bg-emerald-950 overflow-hidden select-none"
+    >
       {/* Shared Top Control Bar */}
-      <header className="relative z-30 w-full bg-amber-50/95 backdrop-blur-sm border-b-3 border-amber-900/80 shadow-md px-3 sm:px-5 py-2">
+      <header className="relative z-30 w-full bg-amber-50/95 backdrop-blur-sm border-b-3 border-amber-900/80 shadow-md px-3 sm:px-5 py-2 shrink-0">
         <div className="w-full flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <button
@@ -696,11 +1054,29 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
                 <Volume2 className="w-4 h-4 text-emerald-700" />
               )}
             </button>
+
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                aria-label={isFullscreen ? 'Keluar layar penuh' : 'Mode layar penuh untuk proyektor'}
+                title={isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh Proyektor'}
+                className="p-1.5 rounded-xl bg-white hover:bg-amber-100 text-stone-800 border border-amber-900/20 cursor-pointer transition-colors"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4 text-amber-800" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 text-emerald-800" />
+                )}
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-bold text-amber-950">
             <Users className="w-4 h-4 text-emerald-700 hidden sm:inline" />
-            <span>Multiplayer Layar Terbagi · {levelConfig.id.toUpperCase()}</span>
+            <span>
+              Multiplayer {playerCount} Pemain · {levelConfig.id.toUpperCase()}
+            </span>
           </div>
 
           <button
@@ -712,526 +1088,41 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm border-b-2 border-emerald-950 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
           >
             <Users className="w-4 h-4" />
-            <span>Ganti Avatar Keduanya</span>
+            <span>
+              {playerCount === 2 ? 'Ganti Avatar Keduanya' : `Ganti Avatar (${playerCount}P)`}
+            </span>
           </button>
         </div>
       </header>
 
-      {/* Split Screen Arena: Left (WASD + Space) | Right (Mouse) */}
-      <div className="relative flex-1 grid grid-cols-2 divide-x-4 divide-amber-900 overflow-hidden">
-        {/* ======================== */}
-        {/* LEFT PANE: PLAYER 1      */}
-        {/* ======================== */}
-        <section
-          ref={p1PaneRef}
-          aria-label="Arena Pemain 1 (Kontrol ASWD dan Spasi)"
-          className="relative flex flex-col h-full overflow-hidden"
-        >
-          {/* Left Player Mini HUD */}
-          <div className="relative z-20 bg-emerald-950/85 backdrop-blur-sm border-b-2 border-emerald-700/60 px-2.5 sm:px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
-            <div className="flex items-center gap-2 min-w-0">
-              <AvatarIllustration avatarId={profile1.avatarId} className="w-8 h-8 shrink-0" />
-              <div className="min-w-0 leading-tight">
-                <p className="font-display text-xs sm:text-sm font-bold text-amber-200 truncate max-w-[110px]">
-                  {profile1.name} (Kiri)
-                </p>
-                <p className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-200 whitespace-nowrap">
-                  <Keyboard className="w-3 h-3 text-amber-300" />
-                  <span>ASWD + SPACE · Kls {profile1.grade}</span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 tabular-nums">
-              {/* Hunger */}
-              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-900/90 border border-emerald-600/50 text-[10px] sm:text-xs font-bold">
-                <Utensils
-                  className={`w-3.5 h-3.5 ${
-                    p1Hunger < 35
-                      ? 'text-rose-400'
-                      : p1Hunger < 60
-                      ? 'text-amber-300'
-                      : 'text-emerald-300'
-                  }`}
-                />
-                <span>{p1Hunger}%</span>
-              </div>
-
-              {/* Chests */}
-              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-900/90 border border-emerald-600/50 text-[10px] sm:text-xs font-mono font-bold">
-                <PackageOpen className="w-3.5 h-3.5 text-amber-300" />
-                <span>
-                  {p1OpenedCount}/{p1Chests.length}
-                </span>
-              </div>
-
-              {/* Basket */}
-              <div
-                ref={p1BasketRef}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-400 text-amber-950 font-mono text-xs sm:text-sm font-bold border border-amber-700 ${
-                  p1BasketBounce ? 'animate-basket-bounce' : ''
-                }`}
-              >
-                <BasketIllustration foodCount={p1Foods.length} className="w-5 h-5 shrink-0" />
-                <span>{p1Foods.length}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Left Forest Stage (Keyboard Only) */}
-          <div className="relative flex-1 overflow-hidden">
-            {!bgFailed ? (
-              <img
-                src={levelConfig.backdropUrl}
-                alt={`Latar hutan pemain kiri ${levelConfig.subtitle}`}
-                referrerPolicy="no-referrer"
-                onError={() => setBgFailed(true)}
-                className="absolute inset-0 w-full h-full object-cover object-center"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-b from-emerald-600 via-emerald-800 to-emerald-950"
-              />
-            )}
-            <div
-              aria-hidden="true"
-              className={`absolute inset-0 bg-gradient-to-b ${levelConfig.themeTint} pointer-events-none`}
-            />
-
-            {/* Particles */}
-            <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
-              {ambientParticles.map((p) =>
-                level === 'hard' || level === 'extreme' ? (
-                  <span
-                    key={p.id}
-                    className={`absolute w-2 h-2 rounded-full ${
-                      level === 'extreme'
-                        ? p.id % 2 === 0
-                          ? 'bg-fuchsia-300 shadow-[0_0_10px_#E879F9]'
-                          : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
-                        : 'bg-amber-300 shadow-[0_0_8px_#FCD34D]'
-                    }`}
-                    style={{
-                      left: p.left,
-                      top: p.top,
-                      animation: `fireflyGlow ${p.duration} ease-in-out ${p.delay} infinite`,
-                    }}
-                  />
-                ) : (
-                  <span
-                    key={p.id}
-                    className="absolute w-2.5 h-1.5 rounded-full bg-lime-300/80 border border-emerald-800/30"
-                    style={{
-                      left: p.left,
-                      top: '-5%',
-                      animation: `leafDrift ${Number.parseFloat(p.duration) + 3}s linear ${p.delay} infinite`,
-                    }}
-                  />
-                )
-              )}
-            </div>
-
-            {/* Left Stage Props & Chests (pointer-events-none so Player 2 mouse never steals Left) */}
-            <div className="relative z-10 w-full h-full pointer-events-none">
-              <MusicalMushrooms />
-              <BerryBushes disabled={true} onPickBerry={() => {}} />
-
-              {p1Chests.map((chest) => (
-                <div
-                  key={chest.index}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
-                  style={{
-                    left: `${chest.xPercent}%`,
-                    top: `${chest.yPercent}%`,
-                  }}
-                >
-                  <TreasureChest
-                    index={chest.index}
-                    status={chest.status}
-                    food={chest.food}
-                    earnedCount={chest.earnedCount}
-                    isActive={p1ActiveChestIdx === chest.index}
-                    isKeyboardTarget={
-                      p1ModalChestIdx === null && p1NearestChestIndex === chest.index
-                    }
-                    disableMouse={true}
-                    compact={true}
-                    onClick={() => {}}
-                  />
-                </div>
-              ))}
-
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
-                style={{ left: '68%', top: '61%' }}
-              >
-                <HollowTree />
-              </div>
-
-              <ForestFrog paused={globalPaused || p1ModalChestIdx !== null} />
-
-              <AdventurerSprite
-                xPercent={p1Pos.x}
-                yPercent={p1Pos.y}
-                facingLeft={p1FacingLeft}
-                isMoving={p1IsMoving}
-                isCelebrating={p1Done}
-                isHungry={p1Hunger < 60}
-                isVeryHungry={p1Hunger < 35}
-                avatarId={profile1.avatarId}
-              />
-            </div>
-
-            {/* Bottom Control Prompt (Left) */}
-            <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 px-2 w-full max-w-sm text-center">
-              <div className="inline-block px-3 py-1.5 rounded-xl bg-amber-50/95 border-2 border-amber-900/50 shadow text-[11px] sm:text-xs font-bold text-amber-950">
-                {p1PromptMsg
-                  ? p1PromptMsg
-                  : p1NearestChestIndex !== null
-                  ? `Dekat Kotak #${p1NearestChestIndex + 1} · Tekan SPACE untuk membuka!`
-                  : 'Gerakkan dengan W A S D ke kotak, lalu tekan SPACE!'}
-              </div>
-            </div>
-
-            {/* Left Contained Question Overlay */}
-            {p1ModalChest && (
-              <QuestionModal
-                chest={p1ModalChest}
-                timeLimitSeconds={levelConfig.timeLimitSeconds}
-                paused={globalPaused}
-                contained={true}
-                keyboardControlled={true}
-                manageAudioMode={false}
-                playerLabel={`${profile1.name} (Kiri)`}
-                onResolve={handleResolveP1Question}
-              />
-            )}
-
-            {/* Left Finished Waiting Overlay */}
-            {p1Done && (
-              <div className="absolute inset-0 z-[45] flex items-center justify-center p-4 bg-emerald-950/75 backdrop-blur-sm">
-                <div className="bg-amber-50 rounded-3xl border-4 border-amber-900 p-5 text-center max-w-xs shadow-xl">
-                  <CheckCircle2 className="w-11 h-11 text-emerald-700 mx-auto mb-2" />
-                  <h3 className="font-display text-xl font-bold text-amber-950 mb-1">
-                    {profile1.name} Selesai!
-                  </h3>
-                  <p className="font-mono text-lg font-bold text-emerald-800 mb-2 tabular-nums">
-                    {p1Foods.length} Buah · {p1Foods.length} Poin
-                  </p>
-                  <p className="text-xs text-stone-600 font-semibold">
-                    {p2Done
-                      ? 'Menghitung hasil pertandingan...'
-                      : `Menunggu ${profile2.name} menyelesaikan kotak di layar kanan...`}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* ======================== */}
-        {/* RIGHT PANE: PLAYER 2     */}
-        {/* ======================== */}
-        <section
-          ref={p2PaneRef}
-          aria-label="Arena Pemain 2 (Kontrol Mouse)"
-          className="relative flex flex-col h-full overflow-hidden"
-        >
-          {/* Right Player Mini HUD */}
-          <div className="relative z-20 bg-amber-950/85 backdrop-blur-sm border-b-2 border-amber-700/60 px-2.5 sm:px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
-            <div className="flex items-center gap-2 min-w-0">
-              <AvatarIllustration avatarId={profile2.avatarId} className="w-8 h-8 shrink-0" />
-              <div className="min-w-0 leading-tight">
-                <p className="font-display text-xs sm:text-sm font-bold text-amber-200 truncate max-w-[110px]">
-                  {profile2.name} (Kanan)
-                </p>
-                <p className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-100 whitespace-nowrap">
-                  <MousePointerClick className="w-3 h-3 text-amber-300" />
-                  <span>KLIK MOUSE · Kls {profile2.grade}</span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 tabular-nums">
-              {/* Hunger */}
-              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-900/80 border border-amber-600/50 text-[10px] sm:text-xs font-bold">
-                <Utensils
-                  className={`w-3.5 h-3.5 ${
-                    p2Hunger < 35
-                      ? 'text-rose-400'
-                      : p2Hunger < 60
-                      ? 'text-amber-300'
-                      : 'text-emerald-300'
-                  }`}
-                />
-                <span>{p2Hunger}%</span>
-              </div>
-
-              {/* Chests */}
-              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-900/80 border border-amber-600/50 text-[10px] sm:text-xs font-mono font-bold">
-                <PackageOpen className="w-3.5 h-3.5 text-amber-300" />
-                <span>
-                  {p2OpenedCount}/{p2Chests.length}
-                </span>
-              </div>
-
-              {/* Basket */}
-              <div
-                ref={p2BasketRef}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-400 text-amber-950 font-mono text-xs sm:text-sm font-bold border border-amber-700 ${
-                  p2BasketBounce ? 'animate-basket-bounce' : ''
-                }`}
-              >
-                <BasketIllustration foodCount={p2Foods.length} className="w-5 h-5 shrink-0" />
-                <span>{p2Foods.length}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Forest Stage (Mouse Controlled) */}
-          <div className="relative flex-1 overflow-hidden">
-            {!bgFailed ? (
-              <img
-                src={levelConfig.backdropUrl}
-                alt={`Latar hutan pemain kanan ${levelConfig.subtitle}`}
-                referrerPolicy="no-referrer"
-                onError={() => setBgFailed(true)}
-                className="absolute inset-0 w-full h-full object-cover object-center"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-b from-emerald-600 via-emerald-800 to-emerald-950"
-              />
-            )}
-            <div
-              aria-hidden="true"
-              className={`absolute inset-0 bg-gradient-to-b ${levelConfig.themeTint} pointer-events-none`}
-            />
-
-            {/* Particles */}
-            <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
-              {ambientParticles.map((p) =>
-                level === 'hard' || level === 'extreme' ? (
-                  <span
-                    key={p.id}
-                    className={`absolute w-2 h-2 rounded-full ${
-                      level === 'extreme'
-                        ? p.id % 2 === 0
-                          ? 'bg-fuchsia-300 shadow-[0_0_10px_#E879F9]'
-                          : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
-                        : 'bg-amber-300 shadow-[0_0_8px_#FCD34D]'
-                    }`}
-                    style={{
-                      left: p.left,
-                      top: p.top,
-                      animation: `fireflyGlow ${p.duration} ease-in-out ${p.delay} infinite`,
-                    }}
-                  />
-                ) : (
-                  <span
-                    key={p.id}
-                    className="absolute w-2.5 h-1.5 rounded-full bg-lime-300/80 border border-emerald-800/30"
-                    style={{
-                      left: p.left,
-                      top: '-5%',
-                      animation: `leafDrift ${Number.parseFloat(p.duration) + 3}s linear ${p.delay} infinite`,
-                    }}
-                  />
-                )
-              )}
-            </div>
-
-            {/* Right Interactive Props & Chests */}
-            <div className="relative z-10 w-full h-full">
-              <MusicalMushrooms />
-              <BerryBushes
-                disabled={
-                  p2ModalChestIdx !== null ||
-                  p2ActiveChestIdx !== null ||
-                  globalPaused ||
-                  p2Done ||
-                  p2OpenedCount >= p2Chests.length
-                }
-                onPickBerry={handleP2PickBerry}
-              />
-
-              {p2Chests.map((chest) => (
-                <div
-                  key={chest.index}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
-                  style={{
-                    left: `${chest.xPercent}%`,
-                    top: `${chest.yPercent}%`,
-                  }}
-                >
-                  <TreasureChest
-                    index={chest.index}
-                    status={chest.status}
-                    food={chest.food}
-                    earnedCount={chest.earnedCount}
-                    isActive={p2ActiveChestIdx === chest.index}
-                    compact={true}
-                    onClick={() => handleP2ChestClick(chest)}
-                  />
-                </div>
-              ))}
-
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
-                style={{ left: '68%', top: '61%' }}
-              >
-                <HollowTree />
-              </div>
-
-              <ForestFrog paused={globalPaused || p2ModalChestIdx !== null} />
-
-              <AdventurerSprite
-                xPercent={p2Pos.x}
-                yPercent={p2Pos.y}
-                facingLeft={p2FacingLeft}
-                isMoving={p2IsMoving}
-                isCelebrating={p2Done}
-                isHungry={p2Hunger < 60}
-                isVeryHungry={p2Hunger < 35}
-                avatarId={profile2.avatarId}
-              />
-            </div>
-
-            {/* Bottom Control Prompt (Right) */}
-            <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 px-2 w-full max-w-sm text-center">
-              <div className="inline-block px-3 py-1.5 rounded-xl bg-amber-50/95 border-2 border-amber-900/50 shadow text-[11px] sm:text-xs font-bold text-amber-950">
-                Klik kotak harta karun dengan mouse untuk membukanya!
-              </div>
-            </div>
-
-            {/* Right Contained Question Overlay */}
-            {p2ModalChest && (
-              <QuestionModal
-                chest={p2ModalChest}
-                timeLimitSeconds={levelConfig.timeLimitSeconds}
-                paused={globalPaused}
-                contained={true}
-                keyboardControlled={false}
-                manageAudioMode={false}
-                playerLabel={`${profile2.name} (Kanan)`}
-                onResolve={handleResolveP2Question}
-              />
-            )}
-
-            {/* Right Finished Waiting Overlay */}
-            {p2Done && (
-              <div className="absolute inset-0 z-[45] flex items-center justify-center p-4 bg-amber-950/75 backdrop-blur-sm">
-                <div className="bg-amber-50 rounded-3xl border-4 border-amber-900 p-5 text-center max-w-xs shadow-xl">
-                  <CheckCircle2 className="w-11 h-11 text-emerald-700 mx-auto mb-2" />
-                  <h3 className="font-display text-xl font-bold text-amber-950 mb-1">
-                    {profile2.name} Selesai!
-                  </h3>
-                  <p className="font-mono text-lg font-bold text-emerald-800 mb-2 tabular-nums">
-                    {p2Foods.length} Buah · {p2Foods.length} Poin
-                  </p>
-                  <p className="text-xs text-stone-600 font-semibold">
-                    {p1Done
-                      ? 'Menghitung hasil pertandingan...'
-                      : `Menunggu ${profile1.name} menyelesaikan kotak di layar kiri...`}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
+      {/* Dynamic Split-Screen Grid for 2, 3, or 4 Players */}
+      <div className={`relative flex-1 min-h-0 grid ${gridClasses} gap-1 bg-amber-900 overflow-hidden`}>
+        {playerIndices.map((idx) => (
+          <MultiplayerPane
+            key={idx}
+            playerIndex={idx}
+            playerCount={playerCount}
+            profile={profiles[idx]}
+            level={level}
+            questions={questionSets[idx]}
+            globalPaused={globalPaused}
+            bgFailed={bgFailed}
+            onBgError={() => setBgFailed(true)}
+            ambientParticles={ambientParticles}
+            finishedCount={finishedCount}
+            onModalStateChange={handleModalStateChange}
+            onFinish={handlePlayerFinish}
+          />
+        ))}
       </div>
 
-      {/* Flying Food Animations (Both Players) */}
-      <AnimatePresence>
-        {p1FlyingFood && (
-          <motion.div
-            key={`p1-${p1FlyingFood.id}`}
-            initial={{
-              position: 'fixed',
-              left: p1FlyingFood.startX - 24,
-              top: p1FlyingFood.startY - 24,
-              scale: 1.25,
-              opacity: 1,
-              zIndex: 60,
-            }}
-            animate={{
-              left: p1FlyingFood.endX - 18,
-              top: p1FlyingFood.endY - 18,
-              scale: 0.55,
-              opacity: 0.95,
-            }}
-            exit={{ opacity: 0, scale: 0.25 }}
-            transition={{ duration: 0.54, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none flex items-center -space-x-3 drop-shadow-[0_6px_10px_rgba(0,0,0,0.4)]"
-          >
-            {Array.from({ length: p1FlyingFood.count }).map((_, i) => (
-              <FoodIllustration key={i} type={p1FlyingFood.food} className="w-11 h-11" />
-            ))}
-          </motion.div>
-        )}
-
-        {p2FlyingFood && (
-          <motion.div
-            key={`p2-${p2FlyingFood.id}`}
-            initial={{
-              position: 'fixed',
-              left: p2FlyingFood.startX - 24,
-              top: p2FlyingFood.startY - 24,
-              scale: 1.25,
-              opacity: 1,
-              zIndex: 60,
-            }}
-            animate={{
-              left: p2FlyingFood.endX - 18,
-              top: p2FlyingFood.endY - 18,
-              scale: 0.55,
-              opacity: 0.95,
-            }}
-            exit={{ opacity: 0, scale: 0.25 }}
-            transition={{ duration: 0.54, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none flex items-center -space-x-3 drop-shadow-[0_6px_10px_rgba(0,0,0,0.4)]"
-          >
-            {Array.from({ length: p2FlyingFood.count }).map((_, i) => (
-              <FoodIllustration key={i} type={p2FlyingFood.food} className="w-11 h-11" />
-            ))}
-          </motion.div>
-        )}
-
-        {p2FlyingBerries.map((berry) => (
-          <motion.div
-            key={berry.id}
-            initial={{
-              position: 'fixed',
-              left: berry.startX - 16,
-              top: berry.startY - 16,
-              scale: 1.1,
-              opacity: 1,
-              zIndex: 55,
-            }}
-            animate={{
-              left: berry.endX - 16,
-              top: berry.endY - 16,
-              scale: 0.55,
-              opacity: 0.9,
-            }}
-            exit={{ opacity: 0, scale: 0.25 }}
-            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.35)]"
-          >
-            <FoodIllustration type="beri" className="w-8 h-8" />
-          </motion.div>
-        ))}
-      </AnimatePresence>
-
-      {/* Dual Avatar Switcher Modal (accessible anytime during multiplayer!) */}
+      {/* Multi-Player Avatar Switcher Modal */}
       {showDualAvatarModal && (
         <DualProfileModal
-          profile1={profile1}
-          profile2={profile2}
-          onSave={(u1, u2) => {
-            onUpdateDualProfiles(u1, u2);
+          playerCount={playerCount}
+          profiles={profiles}
+          onSave={(updated) => {
+            onUpdateAllProfiles(updated);
             setShowDualAvatarModal(false);
           }}
           onClose={() => setShowDualAvatarModal(false)}

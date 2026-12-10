@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, PackageOpen, Pause, Utensils, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Maximize2, Minimize2, PackageOpen, Pause, Utensils, Volume2, VolumeX } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ALL_FOODS, LEVEL_CONFIGS, shuffleArray } from '../data/questions';
 import { DifficultyLevel, FoodType, ForestChest, PlayerProfile, Question } from '../types/game';
 import { IDLE_TIMEOUT_MS, useIdleTimer } from '../hooks/useIdleTimer';
 import { soundFX } from '../utils/sound';
+import { createInstantTapHandlers } from '../utils/touch';
 import { AdventurerSprite } from './AdventurerSprite';
 import { AvatarIllustration } from './AvatarIllustrations';
 import { BasketIllustration, FoodIllustration } from './FoodIllustrations';
@@ -23,6 +24,8 @@ interface ForestGameProps {
   questions: Question[];
   isMuted: boolean;
   onToggleMute: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onExitToMenu: () => void;
   onGameComplete: (
     collectedFoods: FoodType[],
@@ -62,6 +65,8 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   questions,
   isMuted,
   onToggleMute,
+  isFullscreen = false,
+  onToggleFullscreen,
   onExitToMenu,
   onGameComplete,
 }) => {
@@ -101,10 +106,13 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   const [showConfirmExit, setShowConfirmExit] = useState(false);
   const [flyingFood, setFlyingFood] = useState<FlyingFoodState | null>(null);
   const [flyingBerries, setFlyingBerries] = useState<FlyingFoodState[]>([]);
+  const [tapRipples, setTapRipples] = useState<Array<{ id: number; xPercent: number; yPercent: number }>>([]);
   const [bgFailed, setBgFailed] = useState(false);
 
   const basketRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
+  const lastTapMapRef = useRef<Record<string, number>>({});
   const collectedFoodsRef = useRef<FoodType[]>([]);
   const cheatedRef = useRef(false);
   const openTimerRef = useRef<number | null>(null);
@@ -131,7 +139,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   const ambientParticles = useMemo(
     () =>
       Array.from(
-        { length: level === 'extreme' ? 18 : level === 'hard' ? 14 : 8 },
+        { length: level === 'impossible' ? 22 : level === 'extreme' ? 18 : level === 'hard' ? 14 : 8 },
         (_, i) => ({
         id: i,
         left: `${8 + ((i * 13) % 85)}%`,
@@ -265,6 +273,52 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       setModalChestIndex(chest.index);
     }, 280);
   };
+
+  const handleStageGroundTap = (
+    e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>
+  ) => {
+    if (
+      modalChestIndex !== null ||
+      activeChestIndex !== null ||
+      isPaused ||
+      showConfirmExit ||
+      isCelebrating ||
+      isSadResult ||
+      flyingFood !== null
+    ) {
+      return;
+    }
+
+    const box = stageBoxRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0 || box.height === 0) return;
+
+    dismissIdle();
+    const rawX = ((e.clientX - box.left) / box.width) * 100;
+    const rawY = ((e.clientY - box.top) / box.height) * 100;
+    const nextX = Math.max(7, Math.min(93, rawX));
+    const nextY = Math.max(18, Math.min(88, rawY));
+
+    const rippleId = Date.now() + Math.random();
+    setTapRipples((prev) => [...prev.slice(-4), { id: rippleId, xPercent: nextX, yPercent: nextY }]);
+    window.setTimeout(() => {
+      setTapRipples((prev) => prev.filter((r) => r.id !== rippleId));
+    }, 440);
+
+    setFacingLeft(nextX < adventurerPos.x);
+    setAdventurerPos({ x: nextX, y: nextY });
+    setIsMoving(true);
+    if (moveTimerRef.current) window.clearTimeout(moveTimerRef.current);
+    moveTimerRef.current = window.setTimeout(() => {
+      setIsMoving(false);
+    }, 280);
+  };
+
+  const stageGroundTapHandlers = createInstantTapHandlers<HTMLDivElement>(
+    lastTapMapRef.current,
+    'solo-ground',
+    handleStageGroundTap,
+    { stopPropagation: false }
+  );
 
   const checkAllCompleted = useCallback(
     (
@@ -426,7 +480,10 @@ export const ForestGame: React.FC<ForestGameProps> = ({
     modalChestIndex !== null ? chests[modalChestIndex] : null;
 
   return (
-    <div className="relative h-screen min-h-[600px] w-full flex flex-col bg-emerald-950 overflow-hidden select-none">
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative h-dvh min-h-[520px] w-full flex flex-col bg-emerald-950 overflow-hidden select-none"
+    >
       {/* Compact Top HUD */}
       <header className="relative z-30 w-full bg-amber-50/95 backdrop-blur-sm border-b-4 border-amber-900/80 shadow-md px-3 sm:px-6 py-2.5">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -470,6 +527,22 @@ export const ForestGame: React.FC<ForestGameProps> = ({
                 <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-700" />
               )}
             </button>
+
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                aria-label={isFullscreen ? 'Keluar layar penuh' : 'Mode layar penuh untuk proyektor'}
+                title={isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh Proyektor'}
+                className="p-2 rounded-xl bg-white hover:bg-amber-100 text-stone-800 border border-amber-900/20 cursor-pointer transition-colors shrink-0"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4 sm:w-5 sm:h-5 text-amber-800" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-800" />
+                )}
+              </button>
+            )}
 
             <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white border border-amber-900/20 min-w-0">
               <AvatarIllustration avatarId={profile.avatarId} className="w-7 h-7 shrink-0" />
@@ -573,15 +646,16 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       </header>
 
       {/* Interactive Forest Stage */}
-      <main ref={stageRef} className="relative flex-1 w-full overflow-hidden">
+      <main ref={stageRef} className="relative flex-1 w-full overflow-hidden touch-none">
         {/* Forest Backdrop Image + Fallback */}
         {!bgFailed ? (
           <img
             src={levelConfig.backdropUrl}
             alt={`Pemandangan hutan ${levelConfig.subtitle}`}
             referrerPolicy="no-referrer"
+            draggable={false}
             onError={() => setBgFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
           />
         ) : (
           <div
@@ -596,14 +670,18 @@ export const ForestGame: React.FC<ForestGameProps> = ({
           className={`absolute inset-0 bg-gradient-to-b ${levelConfig.themeTint} pointer-events-none`}
         />
 
-        {/* Ambient Forest Particles (Ember Sparks on Extreme, Fireflies on Hard, Drifting Leaves on Easy/Medium) */}
+        {/* Ambient Forest Particles (Eclipse Embers on Impossible, Sparks on Extreme, Fireflies on Hard, Leaves on Easy/Medium) */}
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
           {ambientParticles.map((p) =>
-            level === 'hard' || level === 'extreme' ? (
+            level === 'hard' || level === 'extreme' || level === 'impossible' ? (
               <span
                 key={p.id}
                 className={`absolute w-2.5 h-2.5 rounded-full ${
-                  level === 'extreme'
+                  level === 'impossible'
+                    ? p.id % 2 === 0
+                      ? 'bg-rose-400 shadow-[0_0_12px_#FB7185]'
+                      : 'bg-amber-300 shadow-[0_0_12px_#F59E0B]'
+                    : level === 'extreme'
                     ? p.id % 2 === 0
                       ? 'bg-fuchsia-300 shadow-[0_0_12px_#E879F9]'
                       : 'bg-amber-300 shadow-[0_0_12px_#F59E0B]'
@@ -630,7 +708,21 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         </div>
 
         {/* 10 Scattered Treasure Chests & Background Interactive Props */}
-        <div className="relative z-10 w-full h-full max-w-6xl mx-auto">
+        <div
+          ref={stageBoxRef}
+          onPointerDown={stageGroundTapHandlers.onPointerDown}
+          onClick={stageGroundTapHandlers.onClick}
+          className="relative z-10 w-full h-full max-w-6xl mx-auto touch-none"
+        >
+          {/* Visual Touch Tap Ripples for Projector Screen Feedback */}
+          {tapRipples.map((r) => (
+            <span
+              key={r.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute z-25 w-12 h-12 rounded-full border-3 border-amber-300 bg-amber-300/25 animate-tap-ripple"
+              style={{ left: `${r.xPercent}%`, top: `${r.yPercent}%` }}
+            />
+          ))}
           {/* Interactive Musical Background Mushrooms */}
           <MusicalMushrooms />
 
@@ -717,7 +809,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
               : isSadResult
               ? 'Yah, makanan yang terkumpul masih sedikit...'
               : openedCount < chests.length
-              ? 'Cari dan klik kotak harta karun yang mengintip di balik semak hutan!'
+              ? 'Cari dan ketuk kotak harta karun, atau ketuk tanah untuk berjalan!'
               : 'Semua kotak sudah dibuka! Menghitung hasil petualangan...'}
           </div>
         </div>

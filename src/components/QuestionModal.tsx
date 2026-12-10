@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Lightbulb, XCircle, Zap } from 'lucide-react';
 import { calculateFruitBonus, FOOD_INFO, getQuestionHint } from '../data/questions';
-import { ForestChest } from '../types/game';
+import { ForestChest, KeyboardScheme } from '../types/game';
 import { soundFX } from '../utils/sound';
+import { createScrollSafeTapHandlers, PointerStartPoint } from '../utils/touch';
 import { FoodIllustration } from './FoodIllustrations';
 
 interface QuestionModalProps {
@@ -11,6 +12,7 @@ interface QuestionModalProps {
   paused?: boolean;
   contained?: boolean;
   keyboardControlled?: boolean;
+  keyboardScheme?: KeyboardScheme | null;
   manageAudioMode?: boolean;
   playerLabel?: string;
   onResolve: (won: boolean, earnedCount: number, originRect: DOMRect | null) => void;
@@ -25,10 +27,23 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
   paused = false,
   contained = false,
   keyboardControlled = false,
+  keyboardScheme,
   manageAudioMode = true,
   playerLabel,
   onResolve,
 }) => {
+  const activeScheme: KeyboardScheme | null =
+    keyboardScheme !== undefined ? keyboardScheme : keyboardControlled ? 'wasd' : null;
+  const isKbControlled = activeScheme !== null;
+  const actionKeyLabel =
+    activeScheme === 'arrows' ? 'ENTER' : activeScheme === 'ijkl' ? 'O' : 'SPACE';
+  const navGuideLabel =
+    activeScheme === 'arrows'
+      ? 'Ketuk / ↑↓←→ + ENTER'
+      : activeScheme === 'ijkl'
+      ? 'Ketuk / I J K L + O'
+      : 'Ketuk / W A S D + SPACE';
+
   const [timeLeft, setTimeLeft] = useState<number>(timeLimitSeconds);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [answeredTimeLeft, setAnsweredTimeLeft] = useState<number>(0);
@@ -37,6 +52,8 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
   const [kbTarget, setKbTarget] = useState<KeyboardTarget>(0);
   const foodPreviewRef = useRef<HTMLDivElement | null>(null);
   const answeredAtRef = useRef<number>(0);
+  const pointerStartsRef = useRef<Map<number, PointerStartPoint>>(new Map());
+  const lastTapMapRef = useRef<Record<string, number>>({});
 
   const isAnswered = selectedIndex !== null || timedOut;
   const isCorrect =
@@ -108,9 +125,9 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
     onResolve(isCorrect, earnedCount, rect);
   };
 
-  // Full WASD + Space navigation for Left Player in split-screen multiplayer
+  // Full multi-scheme keyboard navigation for split-screen multiplayer players
   useEffect(() => {
-    if (!keyboardControlled || paused) return;
+    if (!activeScheme || paused) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const targetEl = e.target as HTMLElement | null;
@@ -122,15 +139,31 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
       }
 
       const key = e.key.toLowerCase();
-      const isNavKey =
-        key === 'w' || key === 'a' || key === 's' || key === 'd' || e.code === 'Space';
-      if (!isNavKey) return;
+      let isPrev = false;
+      let isNext = false;
+      let isConfirm = false;
+
+      if (activeScheme === 'wasd') {
+        isPrev = key === 'w' || key === 'a';
+        isNext = key === 's' || key === 'd';
+        isConfirm = e.code === 'Space';
+      } else if (activeScheme === 'arrows') {
+        isPrev = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+        isNext = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+        isConfirm = e.key === 'Enter';
+      } else if (activeScheme === 'ijkl') {
+        isPrev = key === 'i' || key === 'j';
+        isNext = key === 'k' || key === 'l';
+        isConfirm = key === 'o';
+      }
+
+      if (!isPrev && !isNext && !isConfirm) return;
 
       e.preventDefault();
       e.stopPropagation();
 
       if (isAnswered) {
-        if (e.code === 'Space' && !e.repeat && Date.now() - answeredAtRef.current > 240) {
+        if (isConfirm && !e.repeat && Date.now() - answeredAtRef.current > 240) {
           handleContinue();
         }
         return;
@@ -143,7 +176,7 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
         ? validOptions
         : ['hint', ...validOptions];
 
-      if (key === 's' || key === 'd') {
+      if (isNext) {
         setKbTarget((prev) => {
           const curIdx = cycleList.indexOf(prev);
           const nextIdx = curIdx === -1 ? 0 : (curIdx + 1) % cycleList.length;
@@ -153,7 +186,7 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
         return;
       }
 
-      if (key === 'w' || key === 'a') {
+      if (isPrev) {
         setKbTarget((prev) => {
           const curIdx = cycleList.indexOf(prev);
           const nextIdx =
@@ -164,7 +197,7 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
         return;
       }
 
-      if (e.code === 'Space' && !e.repeat) {
+      if (isConfirm && !e.repeat) {
         if (kbTarget === 'hint') {
           if (!showHint) {
             soundFX.playIdleReminder();
@@ -187,47 +220,66 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
   const isUrgent = timeLeft <= 5 && !isAnswered;
   const foodMeta = FOOD_INFO[chest.food];
 
+  const hintTapHandlers = createScrollSafeTapHandlers<HTMLButtonElement>(
+    pointerStartsRef.current,
+    lastTapMapRef.current,
+    'hint',
+    () => {
+      if (showHint) return;
+      soundFX.playIdleReminder();
+      setShowHint(true);
+    }
+  );
+
+  const continueTapHandlers = createScrollSafeTapHandlers<HTMLButtonElement>(
+    pointerStartsRef.current,
+    lastTapMapRef.current,
+    'continue',
+    handleContinue
+  );
+
   return (
     <div
       role="dialog"
       aria-modal={!contained}
       aria-labelledby={`question-modal-title-${chest.index}`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
       className={`${
-        contained ? 'absolute inset-0 z-40 p-2 sm:p-3' : 'fixed inset-0 z-40 p-3 sm:p-6'
-      } flex items-center justify-center bg-stone-950/70 backdrop-blur-sm ${
-        keyboardControlled ? 'pointer-events-none' : ''
-      }`}
+        contained ? 'absolute inset-0 z-40 p-1.5 sm:p-2.5' : 'fixed inset-0 z-40 p-3 sm:p-6'
+      } flex items-center justify-center bg-stone-950/70 backdrop-blur-sm`}
     >
       <div
         className={`w-full ${
-          contained ? 'max-w-full max-h-full p-3.5 sm:p-4' : 'max-w-2xl max-h-[94vh] p-5 sm:p-7'
-        } overflow-y-auto bg-amber-50 rounded-3xl border-4 border-amber-900 shadow-[0_24px_60px_rgba(0,0,0,0.55)] text-stone-900`}
+          contained ? 'max-w-full max-h-full p-2.5 sm:p-3.5' : 'max-w-2xl max-h-[94dvh] p-5 sm:p-7'
+        } overflow-y-auto touch-pan-y bg-amber-50 rounded-3xl border-4 border-amber-900 shadow-[0_24px_60px_rgba(0,0,0,0.55)] text-stone-900`}
       >
         {playerLabel && (
-          <div className="mb-2 flex items-center justify-between gap-2 text-xs font-bold text-emerald-900">
-            <span>{playerLabel}</span>
-            {keyboardControlled && (
-              <span className="text-amber-800">
-                W/A/S/D pilih · SPACE konfirmasi
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-900">
+            <span className="truncate">{playerLabel}</span>
+            {isKbControlled && (
+              <span className="text-amber-800 whitespace-nowrap">
+                {navGuideLabel}
               </span>
             )}
           </div>
         )}
 
         {/* Header Row: Chest Number, Speed Fruit Bonus & Countdown Timer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div className="flex flex-col">
             <span
               className={`font-display font-bold text-amber-950 ${
-                contained ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
+                contained ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'
               }`}
             >
-              Kotak Harta Karun #{chest.index + 1}
+              Kotak #{chest.index + 1}
             </span>
             {!isAnswered && (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 tabular-nums">
-                <Zap className="w-3.5 h-3.5 text-amber-600 fill-amber-400" />
-                Jawab cepat: +{currentPotentialFruits} Buah ({currentPotentialFruits} Poin)
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 tabular-nums">
+                <Zap className="w-3 h-3 text-amber-600 fill-amber-400" />
+                +{currentPotentialFruits} Buah
               </span>
             )}
           </div>
@@ -236,25 +288,24 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
             {!isAnswered && (
               <button
                 type="button"
-                disabled={showHint || keyboardControlled}
-                onClick={() => {
-                  if (showHint || keyboardControlled) return;
-                  soundFX.playIdleReminder();
-                  setShowHint(true);
-                }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-display text-xs font-bold border-2 transition-all whitespace-nowrap ${
+                disabled={showHint}
+                onPointerDown={hintTapHandlers.onPointerDown}
+                onPointerUp={hintTapHandlers.onPointerUp}
+                onPointerCancel={hintTapHandlers.onPointerCancel}
+                onClick={hintTapHandlers.onClick}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] rounded-xl font-display text-xs font-bold border-2 touch-manipulation transition-all whitespace-nowrap ${
                   showHint
                     ? 'bg-sky-100 text-sky-800 border-sky-400 cursor-default'
-                    : keyboardControlled && kbTarget === 'hint'
-                    ? 'bg-amber-300 text-amber-950 border-emerald-700 ring-3 ring-emerald-500/50 shadow-sm'
+                    : isKbControlled && kbTarget === 'hint'
+                    ? 'bg-amber-300 hover:bg-amber-200 text-amber-950 border-emerald-700 ring-3 ring-emerald-500/50 shadow-sm cursor-pointer active:scale-95'
                     : 'bg-amber-300 hover:bg-amber-200 text-amber-950 border-amber-700/70 shadow-sm cursor-pointer active:scale-95'
                 }`}
               >
                 <Lightbulb className="w-3.5 h-3.5 text-amber-800" />
                 <span>{showHint ? 'Petunjuk Aktif' : 'Petunjuk'}</span>
-                {keyboardControlled && !showHint && kbTarget === 'hint' && (
+                {isKbControlled && !showHint && kbTarget === 'hint' && (
                   <span className="ml-1 text-[10px] font-mono bg-emerald-700 text-white px-1 rounded">
-                    SPACE
+                    {actionKeyLabel}
                   </span>
                 )}
               </button>
@@ -324,12 +375,12 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
         )}
 
         {/* 4 Multiple Choice Options (A, B, C, D) */}
-        <div className={`grid grid-cols-1 ${contained ? 'gap-2 mb-3' : 'gap-2.5 sm:gap-3 mb-5'}`}>
+        <div className={`grid grid-cols-1 ${contained ? 'gap-1.5 mb-2.5' : 'gap-2.5 sm:gap-3 mb-5'}`}>
           {chest.question.options.map((optionText, idx) => {
             const isThisSelected = selectedIndex === idx;
             const isThisCorrect = idx === chest.question.correctIndex;
             const isEliminatedByHint = showHint && !isAnswered && idx === eliminatedOptionIndex;
-            const isKbFocused = keyboardControlled && !isAnswered && kbTarget === idx;
+            const isKbFocused = isKbControlled && !isAnswered && kbTarget === idx;
 
             let optionClasses =
               'bg-white hover:bg-amber-100 border-amber-900/25 text-stone-900';
@@ -352,26 +403,33 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
                 'bg-amber-100 border-emerald-700 text-stone-950 ring-3 ring-emerald-500/45 shadow-sm';
             }
 
+            const optionTapHandlers = createScrollSafeTapHandlers<HTMLButtonElement>(
+              pointerStartsRef.current,
+              lastTapMapRef.current,
+              `opt-${idx}`,
+              () => handleSelectOption(idx)
+            );
+
             return (
               <button
                 key={idx}
                 type="button"
                 disabled={isAnswered || isEliminatedByHint}
-                onClick={() => {
-                  if (keyboardControlled) return;
-                  handleSelectOption(idx);
-                }}
+                onPointerDown={optionTapHandlers.onPointerDown}
+                onPointerUp={optionTapHandlers.onPointerUp}
+                onPointerCancel={optionTapHandlers.onPointerCancel}
+                onClick={optionTapHandlers.onClick}
                 className={`w-full ${
-                  contained ? 'min-h-[44px] px-3 py-2 text-xs sm:text-sm gap-2.5' : 'min-h-[52px] px-4 py-3 text-sm sm:text-base gap-3.5'
-                } flex items-center rounded-2xl border-2 text-left font-semibold transition-all duration-150 ${
-                  !isAnswered && !isEliminatedByHint && !keyboardControlled
-                    ? 'cursor-pointer active:scale-[0.99]'
+                  contained ? 'min-h-[42px] px-2.5 py-1.5 text-xs gap-2' : 'min-h-[54px] px-4 py-3 text-sm sm:text-base gap-3.5'
+                } flex items-center rounded-2xl border-2 text-left font-semibold touch-manipulation transition-all duration-150 ${
+                  !isAnswered && !isEliminatedByHint
+                    ? 'cursor-pointer active:scale-[0.98]'
                     : 'cursor-default'
                 } ${optionClasses}`}
               >
                 <span
                   className={`${
-                    contained ? 'w-7 h-7 text-sm' : 'w-8 h-8 text-base'
+                    contained ? 'w-6 h-6 text-xs' : 'w-8 h-8 text-base'
                   } rounded-xl flex items-center justify-center font-display font-bold shrink-0 border ${
                     isAnswered && isThisCorrect
                       ? 'bg-emerald-700 text-white border-emerald-900'
@@ -389,7 +447,7 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
                 <span className="flex-1 leading-snug">{optionText}</span>
                 {isKbFocused && (
                   <span className="px-1.5 py-0.5 rounded bg-emerald-700 text-white font-mono text-[10px] font-bold shrink-0">
-                    SPACE
+                    {actionKeyLabel}
                   </span>
                 )}
                 {isAnswered && isThisCorrect && (
@@ -461,29 +519,27 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({
               </div>
             </div>
 
-            <div className="mt-3 flex justify-end">
+            <div className="mt-2.5 flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  if (keyboardControlled) return;
-                  handleContinue();
-                }}
-                className={`w-full sm:w-auto px-5 py-2.5 rounded-2xl font-display ${
-                  contained ? 'text-sm' : 'text-base sm:text-lg'
-                } font-bold border-b-4 shadow-md transition-transform ${
-                  keyboardControlled
-                    ? 'cursor-default ring-3 ring-emerald-500/45'
-                    : 'cursor-pointer active:scale-95'
+                onPointerDown={continueTapHandlers.onPointerDown}
+                onPointerUp={continueTapHandlers.onPointerUp}
+                onPointerCancel={continueTapHandlers.onPointerCancel}
+                onClick={continueTapHandlers.onClick}
+                className={`w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-2xl font-display ${
+                  contained ? 'text-xs sm:text-sm' : 'text-base sm:text-lg'
+                } font-bold border-b-4 shadow-md cursor-pointer active:scale-95 touch-manipulation transition-transform ${
+                  isKbControlled ? 'ring-3 ring-emerald-500/45' : ''
                 } ${
                   isCorrect
                     ? 'bg-amber-400 hover:bg-amber-300 text-amber-950 border-amber-700'
                     : 'bg-stone-800 hover:bg-stone-700 text-white border-stone-950'
                 }`}
               >
-                {keyboardControlled
+                {isKbControlled
                   ? isCorrect
-                    ? 'TEKAN SPACE · MASUKKAN KE KERANJANG'
-                    : 'TEKAN SPACE · LANJUTKAN'
+                    ? `KETUK / ${actionKeyLabel} · MASUKKAN`
+                    : `KETUK / ${actionKeyLabel} · LANJUT`
                   : isCorrect
                   ? 'MASUKKAN KE KERANJANG'
                   : 'LANJUTKAN PETUALANGAN'}

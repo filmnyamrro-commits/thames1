@@ -1,6 +1,10 @@
-export type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'extreme';
+export type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'extreme' | 'impossible';
 
 export type GameMode = 'solo' | 'multiplayer';
+
+export type MultiplayerPlayerCount = 2 | 3 | 4;
+
+export type KeyboardScheme = 'wasd' | 'arrows' | 'ijkl';
 
 export type GameScreen = 'menu' | 'levelSelect' | 'playing' | 'summary' | 'leaderboard';
 

@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { soundFX } from '../utils/sound';
+import { createInstantTapHandlers } from '../utils/touch';
 
 export const HollowTree: React.FC = () => {
   const [tapCount, setTapCount] = useState(0);
   const [isRustling, setIsRustling] = useState(false);
   const rustleTimerRef = useRef<number | null>(null);
+  const lastTapMapRef = useRef<Record<string, number>>({});
 
   const showDoNotDisturb = tapCount >= 10;
 
@@ -15,7 +17,7 @@ export const HollowTree: React.FC = () => {
     };
   }, []);
 
-  const handleTreeClick = () => {
+  const triggerTreeTap = () => {
     const nextCount = tapCount + 1;
     setTapCount(nextCount);
 
@@ -33,17 +35,25 @@ export const HollowTree: React.FC = () => {
     }, 420);
   };
 
+  const tapHandlers = createInstantTapHandlers<HTMLButtonElement>(
+    lastTapMapRef.current,
+    'hollow-tree',
+    triggerTreeTap
+  );
+
   return (
     <div className="relative flex flex-col items-center select-none">
       <button
         type="button"
-        onClick={handleTreeClick}
+        onPointerDown={tapHandlers.onPointerDown}
+        onClick={tapHandlers.onClick}
+        onContextMenu={(e) => e.preventDefault()}
         aria-label={
           showDoNotDisturb
             ? 'Pohon berlubang dengan papan bertuliskan DO NOT DISTURB'
             : 'Pohon dengan lubang kosong'
         }
-        className={`group relative cursor-pointer focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-2xl transition-transform duration-200 hover:scale-[1.04] active:scale-95 ${
+        className={`group relative cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-2xl transition-transform duration-200 hover:scale-[1.04] active:scale-95 ${
           isRustling ? 'animate-impatient-tap' : ''
         }`}
       >

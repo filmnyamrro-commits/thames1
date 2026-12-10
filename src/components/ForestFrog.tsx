@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { soundFX } from '../utils/sound';
+import { createInstantTapHandlers } from '../utils/touch';
 
 interface ForestFrogProps {
   paused?: boolean;
@@ -14,6 +15,7 @@ export const ForestFrog: React.FC<ForestFrogProps> = ({ paused = false }) => {
   const dirXRef = useRef<1 | -1>(1);
   const hopAnimTimerRef = useRef<number | null>(null);
   const confusedTimerRef = useRef<number | null>(null);
+  const lastTapMapRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     return () => {
@@ -54,8 +56,7 @@ export const ForestFrog: React.FC<ForestFrogProps> = ({ paused = false }) => {
     return () => window.clearInterval(intervalId);
   }, [paused, isConfused]);
 
-  const handleFrogClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const triggerFrogTap = () => {
     soundFX.playFrogConfused();
 
     setIsHopping(false);
@@ -67,6 +68,12 @@ export const ForestFrog: React.FC<ForestFrogProps> = ({ paused = false }) => {
       setIsConfused(false);
     }, 1850);
   };
+
+  const tapHandlers = createInstantTapHandlers<HTMLButtonElement>(
+    lastTapMapRef.current,
+    'frog',
+    triggerFrogTap
+  );
 
   return (
     <div
@@ -86,9 +93,11 @@ export const ForestFrog: React.FC<ForestFrogProps> = ({ paused = false }) => {
 
         <button
           type="button"
-          onClick={handleFrogClick}
+          onPointerDown={tapHandlers.onPointerDown}
+          onClick={tapHandlers.onClick}
+          onContextMenu={(e) => e.preventDefault()}
           aria-label={isConfused ? 'Katak sedang kebingungan' : 'Katak hutan melompat'}
-          className="relative cursor-pointer focus:outline-none focus-visible:ring-4 focus-visible:ring-lime-300 rounded-full p-1 transition-transform active:scale-90"
+          className="relative min-w-[48px] min-h-[48px] flex flex-col items-center justify-center cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-4 focus-visible:ring-lime-300 rounded-full p-1 transition-transform active:scale-90"
         >
           {/* Ground shadow shrinks slightly while frog is airborne */}
           <div

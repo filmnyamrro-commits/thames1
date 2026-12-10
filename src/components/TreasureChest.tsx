@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Check, X } from 'lucide-react';
 import { ChestStatus, FoodType } from '../types/game';
+import { createInstantTapHandlers } from '../utils/touch';
 import { FoodIllustration } from './FoodIllustrations';
 
 interface TreasureChestProps {
@@ -10,6 +11,7 @@ interface TreasureChestProps {
   earnedCount?: number;
   isActive: boolean;
   isKeyboardTarget?: boolean;
+  keyboardTargetLabel?: string;
   disableMouse?: boolean;
   compact?: boolean;
   onClick: () => void;
@@ -145,22 +147,32 @@ export const TreasureChest: React.FC<TreasureChestProps> = ({
   earnedCount = 1,
   isActive,
   isKeyboardTarget = false,
+  keyboardTargetLabel = 'SPACE!',
   disableMouse = false,
   compact = false,
   onClick,
 }) => {
+  const lastTapMapRef = useRef<Record<string, number>>({});
   const isClosed = status === 'closed';
   const isWon = status === 'won';
   const isMissed = status === 'missed';
   const camouflage = CAMOUFLAGE_TYPES[index % CAMOUFLAGE_TYPES.length];
 
+  const tapHandlers = createInstantTapHandlers<HTMLButtonElement>(
+    lastTapMapRef.current,
+    `chest-${index}`,
+    () => {
+      if (disableMouse || !isClosed) return;
+      onClick();
+    }
+  );
+
   return (
     <button
       type="button"
-      onClick={() => {
-        if (disableMouse) return;
-        onClick();
-      }}
+      onPointerDown={tapHandlers.onPointerDown}
+      onClick={tapHandlers.onClick}
+      onContextMenu={(e) => e.preventDefault()}
       tabIndex={disableMouse ? -1 : undefined}
       disabled={!isClosed}
       aria-label={
@@ -170,7 +182,9 @@ export const TreasureChest: React.FC<TreasureChestProps> = ({
           ? `Kotak nomor ${index + 1} sudah dibuka, kamu mendapat makanan`
           : `Kotak nomor ${index + 1} sudah dibuka, kosong`
       }
-      className={`group relative flex flex-col items-center justify-center p-1.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-2xl transition-transform duration-200 ${
+      className={`group relative flex flex-col items-center justify-center ${
+        compact ? 'min-w-[50px] min-h-[50px]' : 'min-w-[56px] min-h-[56px]'
+      } p-1.5 touch-manipulation focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-2xl transition-transform duration-200 ${
         disableMouse ? 'pointer-events-none' : ''
       } ${
         isClosed
@@ -180,10 +194,10 @@ export const TreasureChest: React.FC<TreasureChestProps> = ({
           : 'cursor-default opacity-90'
       }`}
     >
-      {/* Keyboard Proximity Indicator (Pemain 1 Left) */}
+      {/* Keyboard Proximity Indicator */}
       {isClosed && isKeyboardTarget && (
         <span className="absolute -top-6 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-lg bg-amber-300 text-amber-950 border-2 border-amber-800 text-[10px] font-display font-bold whitespace-nowrap shadow-md animate-bounce">
-          SPACE!
+          {keyboardTargetLabel}
         </span>
       )}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Award, CloudRain, Compass, Home, Medal, RotateCcw, Sprout, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Award, CloudRain, Compass, Home, Maximize2, Medal, Minimize2, RotateCcw, Sprout, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { FOOD_INFO, getRewardForPoints, LEVEL_CONFIGS, REWARD_TIERS } from '../data/questions';
 import {
   DifficultyLevel,
@@ -22,11 +22,13 @@ interface SummaryScreenProps {
   collectedFoods: FoodType[];
   correctCount: number;
   wrongCount: number;
-  multiplayerResults?: [PlayerResultSummary, PlayerResultSummary] | null;
+  multiplayerResults?: PlayerResultSummary[] | null;
   leaderboard: LeaderboardEntry[];
   highlightEntryId: string | null;
   isMuted: boolean;
   onToggleMute: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onClearLeaderboard: () => void;
   onPlayAgain: () => void;
   onBackToMenu: () => void;
@@ -43,6 +45,8 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
   highlightEntryId,
   isMuted,
   onToggleMute,
+  isFullscreen = false,
+  onToggleFullscreen,
   onClearLeaderboard,
   onPlayAgain,
   onBackToMenu,
@@ -56,7 +60,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
   const reward = getRewardForPoints(totalPoints);
 
   const highlightIds = multiplayerResults
-    ? [multiplayerResults[0].entryId, multiplayerResults[1].entryId]
+    ? multiplayerResults.map((r) => r.entryId)
     : highlightEntryId
     ? [highlightEntryId]
     : [];
@@ -115,7 +119,8 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
         src={levelConfig.backdropUrl}
         alt={`Latar hutan level ${levelConfig.label}`}
         referrerPolicy="no-referrer"
-        className="fixed inset-0 w-full h-full object-cover opacity-40"
+        draggable={false}
+        className="pointer-events-none fixed inset-0 w-full h-full object-cover opacity-40"
       />
       <div
         aria-hidden="true"
@@ -123,7 +128,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
       />
 
       <main className="relative z-10 w-full max-w-4xl bg-amber-50 rounded-3xl border-4 border-amber-900 shadow-2xl p-5 sm:p-9 text-stone-900 my-4">
-        <div className="flex justify-end mb-2">
+        <div className="flex flex-wrap justify-end gap-2 mb-2">
           <button
             type="button"
             onClick={onToggleMute}
@@ -137,36 +142,58 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
             )}
             <span>{isMuted ? 'Suara Mati' : 'Suara Nyala'}</span>
           </button>
+
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              aria-label={isFullscreen ? 'Keluar layar penuh' : 'Mode layar penuh untuk proyektor'}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-stone-900 text-xs sm:text-sm font-bold border border-amber-900/25 shadow-sm cursor-pointer transition-colors whitespace-nowrap"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-4 h-4 text-amber-800" />
+              ) : (
+                <Maximize2 className="w-4 h-4 text-emerald-800" />
+              )}
+              <span>{isFullscreen ? 'Normal' : 'Layar Penuh'}</span>
+            </button>
+          )}
         </div>
 
         {/* Top Trophy, Player Profile & Basket / Multiplayer Duel Showcase */}
         <div className="flex flex-col items-center text-center mb-5">
-          {multiplayerResults ? (
+          {multiplayerResults && multiplayerResults.length >= 2 ? (
             (() => {
-              const [p1, p2] = multiplayerResults;
-              const p1Pts = p1.foods.length;
-              const p2Pts = p2.foods.length;
+              const sorted = [...multiplayerResults].sort((a, b) => {
+                if (b.foods.length !== a.foods.length) return b.foods.length - a.foods.length;
+                return b.correctCount - a.correctCount;
+              });
+              const topPts = sorted[0].foods.length;
+              const winners = sorted.filter((r) => r.foods.length === topPts);
               const winnerText =
-                p1Pts > p2Pts
-                  ? `${p1.profile.name} MENANG DUEL!`
-                  : p2Pts > p1Pts
-                  ? `${p2.profile.name} MENANG DUEL!`
-                  : 'PERTANDINGAN SERI!';
+                winners.length === 1
+                  ? `${winners[0].profile.name} MENANG!`
+                  : winners.length === multiplayerResults.length
+                  ? 'PERTANDINGAN SERI!'
+                  : `JUARA BERSAMA: ${winners.map((w) => w.profile.name).join(' & ')}!`;
 
               return (
                 <div className="w-full mb-4 rounded-3xl bg-gradient-to-b from-amber-100 via-emerald-50 to-amber-50 border-2 border-amber-700/45 p-4 sm:p-5 shadow-sm">
                   <p className="text-xs font-bold text-emerald-800 mb-1">
-                    Hasil Duel Multiplayer · {levelConfig.label}
+                    Hasil Multiplayer ({multiplayerResults.length} Pemain) · {levelConfig.label}
                   </p>
                   <h1 className="font-display text-2xl sm:text-3xl font-bold text-amber-950 mb-4">
                     {winnerText}
                   </h1>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-                    {[p1, p2].map((res, i) => {
+                  <div
+                    className={`grid grid-cols-1 ${
+                      multiplayerResults.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                    } gap-3 text-left`}
+                  >
+                    {multiplayerResults.map((res, i) => {
                       const pts = res.foods.length;
-                      const isMatchWinner =
-                        (i === 0 && p1Pts > p2Pts) || (i === 1 && p2Pts > p1Pts);
+                      const isMatchWinner = pts === topPts && winners.length < multiplayerResults.length;
                       return (
                         <div
                           key={res.entryId}
@@ -183,7 +210,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
                             />
                             <div className="min-w-0">
                               <p className="font-display text-base font-bold text-stone-900 truncate">
-                                {res.profile.name} ({i === 0 ? 'Kiri' : 'Kanan'})
+                                {res.profile.name} (P{i + 1})
                               </p>
                               <p className="text-xs font-semibold text-stone-600 tabular-nums">
                                 Kls {res.profile.grade} · Benar {res.correctCount}/10

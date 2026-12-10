@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { soundFX } from '../utils/sound';
+import { createInstantTapHandlers } from '../utils/touch';
 
 interface MushroomSpot {
   id: number;
@@ -94,6 +95,7 @@ export const MusicalMushrooms: React.FC = () => {
   const [bouncingId, setBouncingId] = useState<number | null>(null);
   const [floatingNotes, setFloatingNotes] = useState<FloatingNote[]>([]);
   const bounceTimerRef = useRef<number | null>(null);
+  const lastTapMapRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     return () => {
@@ -101,8 +103,7 @@ export const MusicalMushrooms: React.FC = () => {
     };
   }, []);
 
-  const handleMushroomClick = (m: MushroomSpot, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const triggerMushroomTap = (m: MushroomSpot) => {
     soundFX.playMushroomNote(m.noteIndex);
 
     setBouncingId(m.id);
@@ -133,6 +134,12 @@ export const MusicalMushrooms: React.FC = () => {
         const isBouncing = bouncingId === m.id;
         const notesForThis = floatingNotes.filter((n) => n.mushroomId === m.id);
 
+        const tapHandlers = createInstantTapHandlers<HTMLButtonElement>(
+          lastTapMapRef.current,
+          `m-${m.id}`,
+          () => triggerMushroomTap(m)
+        );
+
         return (
           <div
             key={m.id}
@@ -159,9 +166,11 @@ export const MusicalMushrooms: React.FC = () => {
 
             <button
               type="button"
-              onClick={(e) => handleMushroomClick(m, e)}
+              onPointerDown={tapHandlers.onPointerDown}
+              onClick={tapHandlers.onClick}
+              onContextMenu={(e) => e.preventDefault()}
               aria-label={`Jamur musik ${m.id + 1}`}
-              className={`group relative cursor-pointer focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-full p-0.5 transition-transform duration-200 hover:scale-110 ${
+              className={`group relative flex items-center justify-center min-w-[48px] min-h-[48px] cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-full p-0.5 transition-transform duration-200 hover:scale-110 ${
                 isBouncing ? 'scale-x-115 scale-y-75' : 'scale-100'
               }`}
             >

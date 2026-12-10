@@ -76,6 +76,18 @@ export const LEVEL_CONFIGS: Record<DifficultyLevel, LevelConfig> = {
     themeTint: 'from-purple-950/35 via-transparent to-stone-950/55',
     accentColor: 'purple',
   },
+  impossible: {
+    id: 'impossible',
+    label: 'IMPOSSIBLE (Mustahil)',
+    subtitle: 'Hutan Gerhana Kristal',
+    timeLimitSeconds: 5,
+    totalChests: 10,
+    description:
+      'Tantangan kilat 5 detik per kotak! Soal jebakan super teliti tentang imbuhan me- intransitif, inversi, pasif ter-/di-, dan pelengkap.',
+    backdropUrl: '/src/assets/images/forest_backdrop_impossible_1796866147931.jpg',
+    themeTint: 'from-rose-950/40 via-transparent to-stone-950/60',
+    accentColor: 'red',
+  },
 };
 
 export const QUESTION_BANK: Question[] = [
@@ -905,6 +917,234 @@ export const QUESTION_BANK: Question[] = [
     correctIndex: 2,
     explanation: '"Membaca buku cerita" (objek: buku cerita) dan "memeriksa tugas" (objek: tugas) sama-sama merupakan kalimat transitif.',
   },
+
+  // =============================
+  // LEVEL IMPOSSIBLE (18 Questions)
+  // =============================
+  {
+    id: 'impossible-1',
+    level: 'impossible',
+    prompt: 'Hati-hati jebakan imbuhan me-! Manakah kalimat berpredikat me- yang bersifat INTRANSITIF?',
+    options: [
+      'Petani membajak sawah sejak pagi.',
+      'Padi di sawah mulai menguning.',
+      'Ibu memotong mangga di dapur.',
+      'Kakak menulis puisi untuk ibu.',
+    ],
+    correctIndex: 1,
+    explanation: '"Menguning" adalah verba intransitif berimbuhan me- yang bermakna menjadi kuning dan tidak membutuhkan objek.',
+  },
+  {
+    id: 'impossible-2',
+    level: 'impossible',
+    prompt: 'Manakah kalimat berikut yang TIDAK dapat diubah menjadi kalimat pasif karena bukan kalimat transitif?',
+    options: [
+      'Adik memukul beduk masjid.',
+      'Air di panci itu mendidih dengan cepat.',
+      'Paman memanen kelapa di kebun.',
+      'Rani menggambar pemandangan laut.',
+    ],
+    correctIndex: 1,
+    explanation: '"Mendidih" tidak memiliki objek (intransitif), sehingga tidak dapat dipasifkan dengan awalan di-.',
+  },
+  {
+    id: 'impossible-3',
+    level: 'impossible',
+    prompt: 'Perhatikan kalimat inversi: "Diambil oleh petugas kotak berharga itu." Unsur manakah yang sebenarnya berasal dari OBJEK kalimat aktifnya?',
+    options: ['oleh petugas', 'Diambil', 'kotak berharga itu', 'petugas'],
+    correctIndex: 2,
+    explanation: 'Dalam kalimat aktifnya ("Petugas mengambil kotak berharga itu"), frasa "kotak berharga itu" adalah objeknya.',
+  },
+  {
+    id: 'impossible-4',
+    level: 'impossible',
+    prompt: 'Manakah kalimat yang kata bendanya di belakang predikat BUKAN objek, melainkan PELENGKAP?',
+    options: [
+      'Bima memainkan gitar di beranda.',
+      'Bima bermain gitar di beranda.',
+      'Bima memetik gitar milik ayah.',
+      'Bima membeli gitar baru kemarin.',
+    ],
+    correctIndex: 1,
+    explanation: '"Bermain" adalah verba intransitif berimbuhan ber- sehingga "gitar" berfungsi sebagai pelengkap, tidak bisa dipasifkan (*Gitar diberlain Bima).',
+  },
+  {
+    id: 'impossible-5',
+    level: 'impossible',
+    prompt: 'Pada kalimat "Guru menugasi para siswa membuat laporan pengamatan", manakah yang merupakan OBJEK?',
+    options: ['membuat laporan', 'para siswa', 'pengamatan', 'Guru'],
+    correctIndex: 1,
+    explanation: 'Pada verba dwitransitif "menugasi", unsur tepat di belakang predikat ("para siswa") adalah objek, sedangkan "membuat laporan pengamatan" adalah pelengkap.',
+  },
+  {
+    id: 'impossible-6',
+    level: 'impossible',
+    prompt: 'Kalimat mana yang menggunakan verba transitif aktif berobjek KLAUSA?',
+    options: [
+      'Adik menangis tersedu-sedu di sudut kamar.',
+      'Ayah mengetahui bahwa gerhana akan terjadi sore ini.',
+      'Rusa berlari sangat kencang melintasi hutan.',
+      'Bunga matahari bermekaran menghadap cahaya pagi.',
+    ],
+    correctIndex: 1,
+    explanation: 'Kata kerja transitif "mengetahui" diikuti objek berupa klausa "bahwa gerhana akan terjadi sore ini".',
+  },
+  {
+    id: 'impossible-7',
+    level: 'impossible',
+    prompt: 'Pilihlah kalimat yang KATA KERJA berimbuhan me- nya tetap INTRANSITIF!',
+    options: [
+      'Adik melempar batu ke sungai.',
+      'Sungai itu meluap setelah hujan deras.',
+      'Ibu menjemur pakaian di halaman.',
+      'Kakek memperbaiki jam dinding.',
+    ],
+    correctIndex: 1,
+    explanation: 'Kata "meluap" menyatakan proses alam dan tidak memerlukan objek, sehingga termasuk kalimat intransitif.',
+  },
+  {
+    id: 'impossible-8',
+    level: 'impossible',
+    prompt: 'Manakah pasangan kalimat yang menggunakan imbuhan sama, tetapi hanya SALAH SATU yang transitif?',
+    options: [
+      'Ibu memasak sup. / Adik makan roti.',
+      'Kaki adik membatu karena dingin. / Pahat itu membentuk patung batu.',
+      'Burung berkicau. / Kucing tidur.',
+      'Sita menyapu lantai. / Dani mencuci piring.',
+    ],
+    correctIndex: 1,
+    explanation: '"Membatu" bermakna seperti batu (intransitif tanpa objek), sedangkan "membentuk" berobjek "patung batu" (transitif).',
+  },
+  {
+    id: 'impossible-9',
+    level: 'impossible',
+    prompt: 'Dalam kalimat "Prajurit itu bersenjata tombak panjang", status frasa "tombak panjang" adalah ...',
+    options: [
+      'Objek penderita yang bisa dipasifkan',
+      'Pelengkap karena predikatnya berimbuhan ber-',
+      'Keterangan alat kalimat transitif',
+      'Subjek kedua',
+    ],
+    correctIndex: 1,
+    explanation: 'Predikat "bersenjata" adalah verba intransitif berimbuhan ber-, sehingga "tombak panjang" merupakan pelengkap.',
+  },
+  {
+    id: 'impossible-10',
+    level: 'impossible',
+    prompt: 'Manakah kalimat pasif yang berasal dari kalimat aktif INTRANSITIF sehingga strukturnya SALAH (tidak baku)?',
+    options: [
+      'Pintu kayu itu dibuka oleh penjaga.',
+      'Buku cerita itu dibaca oleh Lani.',
+      'Hutan rimba itu diberjalani oleh petualang.',
+      'Buah mangga itu dipetik oleh paman.',
+    ],
+    correctIndex: 2,
+    explanation: '"Berjalan" adalah verba intransitif dan tidak bisa dipasifkan menjadi *"diberjalani".',
+  },
+  {
+    id: 'impossible-11',
+    level: 'impossible',
+    prompt: 'Perhatikan kalimat: "Setiap sore adik makan dengan lahap di meja makan." Mengapa kalimat ini dikategorikan tak berobjek?',
+    options: [
+      'Karena "makan" pada kalimat ini dipakai tanpa objek eksplisit dan hanya diikuti keterangan',
+      'Karena "dengan lahap" adalah objek cara',
+      'Karena "di meja makan" adalah objek tempat',
+      'Karena subjeknya "adik"',
+    ],
+    correctIndex: 0,
+    explanation: 'Meskipun "makan" bisa transitif (makan roti), dalam kalimat ini objeknya tidak dihadirkan dan hanya ada keterangan cara ("dengan lahap") serta tempat ("di meja makan").',
+  },
+  {
+    id: 'impossible-12',
+    level: 'impossible',
+    prompt: 'Manakah kalimat yang pola strukturnya TEPAT berupa: Keterangan - Subjek - Predikat (Transitif) - Objek - Keterangan?',
+    options: [
+      'Tadi pagi hujan turun deras di desa kami.',
+      'Kemarin kakak menanam bibit pinus di bukit.',
+      'Setiap malam bintang bersinar terang di langit.',
+      'Di halaman adik bermain kelereng dengan teman.',
+    ],
+    correctIndex: 1,
+    explanation: 'Kemarin (K) - kakak (S) - menanam (P transitif) - bibit pinus (O) - di bukit (K).',
+  },
+  {
+    id: 'impossible-13',
+    level: 'impossible',
+    prompt: 'Dalam kalimat "Ibu menghadiahi adik tas sekolah baru", manakah pernyataan yang PALING BENAR?',
+    options: [
+      '"Tas sekolah baru" adalah objek yang langsung dapat menjadi subjek pasif *"Tas sekolah baru dihadiahi ibu".',
+      '"Adik" adalah objek kalimat dan "tas sekolah baru" adalah pelengkapnya.',
+      '"Menghadiahi" adalah kata kerja intransitif.',
+      'Kalimat ini tidak memiliki objek sama sekali.',
+    ],
+    correctIndex: 1,
+    explanation: 'Pada kata kerja dwitransitif berimbuhan -i ("menghadiahi"), unsur di belakang predikat ("adik") menjadi objek ("Adik dihadiahi tas sekolah baru oleh ibu").',
+  },
+  {
+    id: 'impossible-14',
+    level: 'impossible',
+    prompt: 'Manakah kalimat dengan kata kerja berimbuhan ter- yang menyatakan MAKNA PASIF (bukan intransitif tak sengaja)?',
+    options: [
+      'Daun-daun kering terinjak oleh sepatu petualang.',
+      'Adik tertidur pulas di dalam tenda.',
+      'Kakek terjatuh saat berjalan di jalan licin.',
+      'Bima tersenyum lebar mendengar kabar itu.',
+    ],
+    correctIndex: 0,
+    explanation: '"Terinjak oleh sepatu petualang" bermakna pasif (dapat diuji dari aktif transitif "Sepatu petualang menginjak daun-daun kering").',
+  },
+  {
+    id: 'impossible-15',
+    level: 'impossible',
+    prompt: 'Ubah kalimat aktif dwitransitif "Ayah membuatkan adik layang-layang kertas" menjadi kalimat pasif yang tepat!',
+    options: [
+      'Layang-layang kertas dibuatkan ayah adik.',
+      'Adik dibuatkan layang-layang kertas oleh ayah.',
+      'Ayah dibuatkan layang-layang kertas oleh adik.',
+      'Layang-layang kertas terbuat ayah untuk adik.',
+    ],
+    correctIndex: 1,
+    explanation: 'Objek tepat di belakang "membuatkan" adalah "adik", sehingga saat dipasifkan "Adik" menempati posisi subjek.',
+  },
+  {
+    id: 'impossible-16',
+    level: 'impossible',
+    prompt: 'Kalimat manakah yang SEKALIGUS memiliki klausa intransitif dan klausa transitif dalam satu kalimat majemuk?',
+    options: [
+      'Angin bertiup kencang dan dedaunan berguguran.',
+      'Rani mengupas jeruk, sedangkan Dodi mencuci apel.',
+      'Petir menyambar pohon saat para penjelajah berteduh di gua.',
+      'Kelinci melompat dan rusa berlari di padang rumput.',
+    ],
+    correctIndex: 2,
+    explanation: '"Petir menyambar pohon" adalah klausa transitif (objek: pohon), sedangkan "para penjelajah berteduh di gua" adalah klausa intransitif.',
+  },
+  {
+    id: 'impossible-17',
+    level: 'impossible',
+    prompt: 'Analisislah kalimat: "Kucing kesayanganku itu tidur di atas bantal empuk." Mengapa "bantal empuk" bukan objek?',
+    options: [
+      'Karena didahului kata depan "di atas" sehingga seluruh frasa adalah keterangan tempat, dan "tidur" adalah verba intransitif',
+      'Karena "bantal empuk" adalah kata sifat',
+      'Karena predikatnya seharusnya "meniduri"',
+      'Karena subjeknya berupa hewan',
+    ],
+    correctIndex: 0,
+    explanation: 'Frasa berpreposisi ("di atas ...") selalu menjadi keterangan tempat, bukan objek, dan "tidur" tidak membutuhkan objek.',
+  },
+  {
+    id: 'impossible-18',
+    level: 'impossible',
+    prompt: 'Manakah kalimat berikut yang merupakan kalimat TRANSITIF yang utuh dan baku?',
+    options: [
+      'Para siswa mendiskusikan tentang rencana kemah besok.',
+      'Para siswa berdiskusi tentang rencana kemah besok.',
+      'Para siswa mendiskusikan rencana kemah besok.',
+      'Para siswa membicarakan mengenai rencana kemah besok.',
+    ],
+    correctIndex: 2,
+    explanation: 'Verba transitif "mendiskusikan" harus langsung diikuti objek tanpa kata depan "tentang" atau "mengenai".',
+  },
 ];
 
 export function shuffleArray<T>(items: T[]): T[] {
@@ -1008,8 +1248,29 @@ export function getQuestionHint(question: Question): string {
   if (question.id === 'med-11' || question.id === 'hard-7') {
     return 'Cari kalimat yang terasa terpotong karena kata kerjanya langsung disambung tempat tanpa menyebutkan bendanya.';
   }
-  if (question.id === 'hard-15' || question.id === 'extreme-2' || question.id === 'extreme-17') {
+  if (
+    question.id === 'hard-15' ||
+    question.id === 'extreme-2' ||
+    question.id === 'extreme-17' ||
+    question.id === 'impossible-5' ||
+    question.id === 'impossible-13' ||
+    question.id === 'impossible-15'
+  ) {
     return 'Pada kata kerja dwitransitif berimbuhan -kan atau -i, unsur yang berada tepat di belakang kata kerja adalah objek langsungnya.';
+  }
+  if (
+    question.id === 'impossible-1' ||
+    question.id === 'impossible-2' ||
+    question.id === 'impossible-7' ||
+    question.id === 'impossible-8'
+  ) {
+    return 'Hati-hati! Tidak semua kata berawalan me- butuh objek—periksa apakah kata itu bermakna proses/keadaan (menguning, mendidih, meluap, membatu).';
+  }
+  if (question.id === 'impossible-4' || question.id === 'impossible-9' || question.id === 'impossible-10') {
+    return 'Kata kerja berimbuhan ber- tidak bisa dipasifkan dengan di-, dan kata benda setelahnya berstatus pelengkap, bukan objek!';
+  }
+  if (question.id === 'impossible-18') {
+    return 'Kata kerja transitif berakhiran -kan langsung diikuti objek tanpa kata penghubung seperti "tentang" atau "mengenai".';
   }
   if (p.includes('pasif') || p.includes('dipasifkan')) {
     return 'Kalimat transitif bisa diubah menjadi pasif: objek pindah ke depan dan kata kerjanya memakai awalan di-.';
@@ -1039,7 +1300,8 @@ export function getQuestionHint(question: Question): string {
     question.id === 'med-1' ||
     question.id === 'med-2' ||
     question.id === 'med-9' ||
-    question.id === 'med-15'
+    question.id === 'med-15' ||
+    question.id === 'impossible-17'
   ) {
     return 'Kata yang diawali "di", "ke", atau penunjuk waktu ("pagi", "sore") adalah Keterangan, bukan Objek!';
   }
