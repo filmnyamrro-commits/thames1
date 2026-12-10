@@ -2,12 +2,23 @@ export type MusicMode = 'forest' | 'timer';
 
 const MUSIC_GAIN_ACTIVE = 0.78;
 
+const CORRECT_PRAISE_PHRASES = [
+  'Hebat sekali!',
+  'Pintar! Jawabanmu benar!',
+  'Bagus banget! Lanjutkan!',
+  'Keren! Kamu luar biasa!',
+  'Mantap! Tepat sekali!',
+  'Wah, pintar sekali!',
+  'Jempol! Teruskan!',
+] as const;
+
 class SoundEffects {
   private ctx: AudioContext | null = null;
   private masterCompressor: DynamicsCompressorNode | null = null;
   private musicGain: GainNode | null = null;
   private musicFilter: BiquadFilterNode | null = null;
   private musicTimerId: number | null = null;
+  private speechTimerId: number | null = null;
   private stepIndex = 0;
 
   public muted = false;
@@ -15,6 +26,32 @@ class SoundEffects {
   private timerUrgent = false;
   private musicActive = false;
   private lastStomachGrowlMs = 0;
+  private praiseIndex = 0;
+  private speechUnlocked = false;
+
+  constructor() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.getVoices();
+      } catch {
+        // Ignore browser speech initialization errors
+      }
+    }
+  }
+
+  private unlockSpeech() {
+    if (this.speechUnlocked || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    this.speechUnlocked = true;
+    try {
+      const primer = new SpeechSynthesisUtterance('');
+      primer.volume = 0;
+      window.speechSynthesis.speak(primer);
+    } catch {
+      // Ignore browser speech primer errors
+    }
+  }
 
   private getContext(allowWhenMuted = false): AudioContext | null {
     if ((!allowWhenMuted && this.muted) || typeof window === 'undefined') return null;
@@ -41,6 +78,7 @@ class SoundEffects {
 
   public async ensureAudioRunning(): Promise<boolean> {
     if (this.muted || typeof window === 'undefined') return false;
+    this.unlockSpeech();
     const ctx = this.getContext(false);
     if (!ctx) return false;
     if (ctx.state === 'suspended') {
@@ -119,6 +157,9 @@ class SoundEffects {
 
   public setMuted(nextMuted: boolean) {
     this.muted = nextMuted;
+    if (nextMuted) {
+      this.stopSpeech();
+    }
     if (this.ctx && this.musicGain) {
       const now = this.ctx.currentTime;
       this.musicGain.gain.cancelScheduledValues(now);
@@ -127,6 +168,88 @@ class SoundEffects {
     if (!nextMuted && this.musicActive) {
       void this.ensureAudioRunning();
     }
+  }
+
+  private stopSpeech() {
+    if (this.speechTimerId !== null) {
+      window.clearTimeout(this.speechTimerId);
+      this.speechTimerId = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {
+        // Ignore browser speech cancel errors
+      }
+    }
+  }
+
+  private pickIndonesianVoice(): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    try {
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return null;
+      return (
+        voices.find((v) => v.lang.toLowerCase().startsWith('id')) ||
+        voices.find((v) => v.name.toLowerCase().includes('indonesia')) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith('ms')) ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  private speakPhrase(text: string, delayMs = 340, pitch = 1.06, rate = 1.02) {
+    if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    this.stopSpeech();
+
+    this.speechTimerId = window.setTimeout(() => {
+      this.speechTimerId = null;
+      if (this.muted) return;
+      try {
+        const synth = window.speechSynthesis;
+        const utterance = new SpeechSynthesisUtterance(text);
+        const indoVoice = this.pickIndonesianVoice();
+        if (indoVoice) {
+          utterance.voice = indoVoice;
+          utterance.lang = indoVoice.lang;
+        } else {
+          utterance.lang = 'id-ID';
+        }
+        utterance.volume = 1;
+        utterance.pitch = pitch;
+        utterance.rate = rate;
+
+        let restored = false;
+        const restoreMusic = () => {
+          if (restored) return;
+          restored = true;
+          if (this.ctx && this.musicGain && !this.muted) {
+            const t = this.ctx.currentTime;
+            this.musicGain.gain.cancelScheduledValues(t);
+            this.musicGain.gain.setTargetAtTime(MUSIC_GAIN_ACTIVE, t, 0.16);
+          }
+        };
+
+        utterance.onstart = () => {
+          if (this.ctx && this.musicGain && !this.muted) {
+            const t = this.ctx.currentTime;
+            this.musicGain.gain.cancelScheduledValues(t);
+            this.musicGain.gain.setTargetAtTime(0.18, t, 0.05);
+          }
+        };
+        utterance.onend = restoreMusic;
+        utterance.onerror = restoreMusic;
+        window.setTimeout(restoreMusic, 2800);
+
+        synth.speak(utterance);
+      } catch {
+        // Ignore unsupported Web Speech environments
+      }
+    }, delayMs);
   }
 
   public startBackgroundMusic() {
@@ -356,83 +479,133 @@ class SoundEffects {
     this.playTone(659.25, 0.13, 'triangle', 0.09, 0.19);
     this.playTone(783.99, 0.15, 'triangle', 0.18, 0.19);
     this.playTone(1046.5, 0.32, 'sine', 0.27, 0.22);
+
+    const phrase =
+      CORRECT_PRAISE_PHRASES[this.praiseIndex % CORRECT_PRAISE_PHRASES.length];
+    this.praiseIndex += 1;
+    this.speakPhrase(phrase, 320, 1.12, 1.03);
   }
 
   playWrong() {
     const ctx = this.getContext(false);
     if (!ctx) return;
     const out = this.ensureMasterOutput(ctx);
+    const now = ctx.currentTime;
 
-    const playBuzzerPulse = (
+    // Briefly duck relaxing background music so the startling buzzer hits hard
+    if (this.musicGain && !this.muted) {
+      const mGain = this.musicGain.gain;
+      mGain.cancelScheduledValues(now);
+      mGain.setValueAtTime(0.06, now);
+      mGain.setTargetAtTime(MUSIC_GAIN_ACTIVE, now + 0.52, 0.15);
+    }
+
+    // Crisp percussive noise crack at the onset of each hit for immediate startle impact
+    const playImpactCrack = (startOffset: number, dur: number, vol: number) => {
+      const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.32));
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(1900, now + startOffset);
+      hp.Q.setValueAtTime(0.9, now + startOffset);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(vol, now + startOffset);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + dur);
+
+      noise.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(out);
+
+      noise.start(now + startOffset);
+      noise.stop(now + startOffset + dur + 0.01);
+    };
+
+    const playStartlePulse = (
       startOffset: number,
-      startFreq: number,
-      endFreq: number,
+      baseStart: number,
+      baseEnd: number,
       duration: number,
       volume: number
     ) => {
-      const now = ctx.currentTime + startOffset;
+      const t0 = now + startOffset;
 
-      const sawOsc = ctx.createOscillator();
-      const sqrOsc = ctx.createOscillator();
-      const subOsc = ctx.createOscillator();
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator(); // Clashing tritone interval (~1.414x)
+      const oscSub = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
 
-      sawOsc.type = 'sawtooth';
-      sqrOsc.type = 'square';
-      subOsc.type = 'triangle';
+      oscA.type = 'sawtooth';
+      oscB.type = 'square';
+      oscSub.type = 'sawtooth';
 
-      sawOsc.frequency.setValueAtTime(startFreq, now);
-      sqrOsc.frequency.setValueAtTime(startFreq * 1.006, now);
-      subOsc.frequency.setValueAtTime(startFreq * 0.5, now);
+      oscA.frequency.setValueAtTime(baseStart, t0);
+      oscB.frequency.setValueAtTime(baseStart * 1.414, t0);
+      oscSub.frequency.setValueAtTime(baseStart * 0.5, t0);
 
-      if (endFreq !== startFreq) {
-        sawOsc.frequency.exponentialRampToValueAtTime(Math.max(endFreq, 40), now + duration);
-        sqrOsc.frequency.exponentialRampToValueAtTime(Math.max(endFreq * 1.006, 40), now + duration);
-        subOsc.frequency.exponentialRampToValueAtTime(Math.max(endFreq * 0.5, 30), now + duration);
-      }
+      oscA.frequency.exponentialRampToValueAtTime(Math.max(baseEnd, 45), t0 + duration);
+      oscB.frequency.exponentialRampToValueAtTime(Math.max(baseEnd * 1.414, 65), t0 + duration);
+      oscSub.frequency.exponentialRampToValueAtTime(Math.max(baseEnd * 0.5, 35), t0 + duration);
 
+      // Bright biting horn cutoff that cuts straight through any audio
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1650, now);
-      filter.Q.setValueAtTime(1.4, now);
+      filter.frequency.setValueAtTime(3800, t0);
+      filter.frequency.exponentialRampToValueAtTime(1950, t0 + duration);
+      filter.Q.setValueAtTime(2.2, t0);
 
-      const sawGain = ctx.createGain();
-      const sqrGain = ctx.createGain();
-      const subGain = ctx.createGain();
-      sawGain.gain.setValueAtTime(0.55, now);
-      sqrGain.gain.setValueAtTime(0.28, now);
-      subGain.gain.setValueAtTime(0.45, now);
+      const gA = ctx.createGain();
+      const gB = ctx.createGain();
+      const gSub = ctx.createGain();
+      gA.gain.setValueAtTime(0.6, t0);
+      gB.gain.setValueAtTime(0.36, t0);
+      gSub.gain.setValueAtTime(0.55, t0);
 
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(volume, now + 0.012);
-      gain.gain.setValueAtTime(volume * 0.92, now + Math.max(0.02, duration * 0.65));
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      // Instant 2ms slam attack for genuine jump-scare/startle punch
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + 0.002);
+      gain.gain.setValueAtTime(volume * 0.94, t0 + Math.max(0.03, duration * 0.72));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
-      sawOsc.connect(sawGain);
-      sqrOsc.connect(sqrGain);
-      subOsc.connect(subGain);
-      sawGain.connect(filter);
-      sqrGain.connect(filter);
-      subGain.connect(filter);
+      oscA.connect(gA);
+      oscB.connect(gB);
+      oscSub.connect(gSub);
+      gA.connect(filter);
+      gB.connect(filter);
+      gSub.connect(filter);
       filter.connect(gain);
       gain.connect(out);
 
-      sawOsc.start(now);
-      sqrOsc.start(now);
-      subOsc.start(now);
-      sawOsc.stop(now + duration + 0.025);
-      sqrOsc.stop(now + duration + 0.025);
-      subOsc.stop(now + duration + 0.025);
+      oscA.start(t0);
+      oscB.start(t0);
+      oscSub.start(t0);
+      oscA.stop(t0 + duration + 0.025);
+      oscB.stop(t0 + duration + 0.025);
+      oscSub.stop(t0 + duration + 0.025);
     };
 
-    // Classic two-beat "te-det!" wrong answer buzzer
-    playBuzzerPulse(0, 293.66, 277.18, 0.095, 0.24);
-    playBuzzerPulse(0.125, 220.0, 196.0, 0.27, 0.28);
+    // Loud, startling two-beat "TE-DET!!" shock buzzer
+    playImpactCrack(0, 0.048, 0.36);
+    playStartlePulse(0, 329.63, 311.13, 0.105, 0.42);
+
+    playImpactCrack(0.13, 0.065, 0.44);
+    playStartlePulse(0.13, 246.94, 155.56, 0.38, 0.5);
+
+    this.speakPhrase('Coba lagi!', 460, 1.0, 0.98);
   }
 
   playTimeUp() {
     this.playTone(400, 0.15, 'triangle', 0, 0.14, 320);
     this.playTone(320, 0.25, 'triangle', 0.18, 0.14, 220);
+    this.speakPhrase('Waktu habis! Coba lagi!', 380, 1.0, 0.98);
   }
 
   playStomachGrowl(veryHungry = false) {
