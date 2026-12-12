@@ -769,8 +769,9 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
               style={{ left: `${r.xPercent}%`, top: `${r.yPercent}%` }}
             />
           ))}
-          <MusicalMushrooms />
+          <MusicalMushrooms compact={true} />
           <BerryBushes
+            compact={true}
             disabled={
               modalChestIdx !== null ||
               activeChestIdx !== null ||

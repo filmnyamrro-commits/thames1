@@ -91,11 +91,19 @@ interface FloatingNote {
   color: string;
 }
 
-export const MusicalMushrooms: React.FC = () => {
+interface MusicalMushroomsProps {
+  compact?: boolean;
+}
+
+export const MusicalMushrooms: React.FC<MusicalMushroomsProps> = ({ compact = false }) => {
   const [bouncingId, setBouncingId] = useState<number | null>(null);
   const [floatingNotes, setFloatingNotes] = useState<FloatingNote[]>([]);
   const bounceTimerRef = useRef<number | null>(null);
   const lastTapMapRef = useRef<Record<string, number>>({});
+
+  const visibleMushrooms = compact
+    ? MUSHROOMS.filter((m) => m.id === 0 || m.id === 4)
+    : MUSHROOMS;
 
   useEffect(() => {
     return () => {
@@ -130,7 +138,7 @@ export const MusicalMushrooms: React.FC = () => {
 
   return (
     <>
-      {MUSHROOMS.map((m) => {
+      {visibleMushrooms.map((m) => {
         const isBouncing = bouncingId === m.id;
         const notesForThis = floatingNotes.filter((n) => n.mushroomId === m.id);
 

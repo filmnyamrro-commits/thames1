@@ -4,6 +4,7 @@ import { createInstantTapHandlers } from '../utils/touch';
 
 interface BerryBushesProps {
   disabled?: boolean;
+  compact?: boolean;
   onPickBerry: (originRect: DOMRect | null) => void;
 }
 
@@ -37,9 +38,20 @@ const BERRY_SPOTS: BerrySpot[] = [
   { id: 6, leftPercent: 67, topPercent: 67, colorClass: 'bg-red-500 border-rose-950' },
 ];
 
-export const BerryBushes: React.FC<BerryBushesProps> = ({ disabled = false, onPickBerry }) => {
+export const BerryBushes: React.FC<BerryBushesProps> = ({
+  disabled = false,
+  compact = false,
+  onPickBerry,
+}) => {
   const [pickedKeys, setPickedKeys] = useState<Record<string, boolean>>({});
   const lastTapMapRef = useRef<Record<string, number>>({});
+
+  const visibleBushes = compact
+    ? BUSH_POSITIONS.filter((b) => b.id === 1 || b.id === 2)
+    : BUSH_POSITIONS;
+  const visibleBerries = compact
+    ? BERRY_SPOTS.filter((spot) => spot.id === 0 || spot.id === 2 || spot.id === 3 || spot.id === 6)
+    : BERRY_SPOTS;
 
   const triggerPickBerry = (
     bushId: number,
@@ -58,13 +70,13 @@ export const BerryBushes: React.FC<BerryBushesProps> = ({ disabled = false, onPi
 
   return (
     <>
-      {BUSH_POSITIONS.map((bush) => (
+      {visibleBushes.map((bush) => (
         <div
           key={bush.id}
           className="absolute -translate-x-1/2 -translate-y-1/2 z-[8] select-none"
           style={{ left: `${bush.xPercent}%`, top: `${bush.yPercent}%` }}
         >
-          <div className="relative w-24 h-16 sm:w-28 sm:h-20">
+          <div className={`relative ${compact ? 'w-20 h-14 sm:w-22 sm:h-15' : 'w-24 h-16 sm:w-28 sm:h-20'}`}>
             {/* Leafy Bush SVG */}
             <svg
               viewBox="0 0 112 76"
@@ -88,7 +100,7 @@ export const BerryBushes: React.FC<BerryBushesProps> = ({ disabled = false, onPi
             </svg>
 
             {/* Clickable Berries on the Bush */}
-            {BERRY_SPOTS.map((berry) => {
+            {visibleBerries.map((berry) => {
               const key = `${bush.id}-${berry.id}`;
               if (pickedKeys[key]) return null;
 
