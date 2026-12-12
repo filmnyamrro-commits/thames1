@@ -307,6 +307,7 @@ export default function App() {
           onToggleFullscreen={handleToggleFullscreen}
           onUpdateAllProfiles={handleUpdateAllProfiles}
           onExitToMenu={() => setScreen('menu')}
+          onRestartGame={() => startLevelSession(selectedLevel)}
           onGameComplete={handleMultiplayerComplete}
         />
       );
@@ -323,6 +324,7 @@ export default function App() {
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
         onExitToMenu={() => setScreen('menu')}
+        onRestartGame={() => startLevelSession(selectedLevel)}
         onGameComplete={handleGameComplete}
       />
     );

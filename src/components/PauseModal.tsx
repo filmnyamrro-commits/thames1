@@ -1,16 +1,18 @@
 import React, { useEffect } from 'react';
-import { Home, Pause, Play } from 'lucide-react';
+import { Home, Pause, Play, RotateCcw } from 'lucide-react';
 import { soundFX } from '../utils/sound';
 
 interface PauseModalProps {
   suspendedByConfirm?: boolean;
   onResume: () => void;
+  onRestart?: () => void;
   onRequestExitMenu: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
   suspendedByConfirm = false,
   onResume,
+  onRestart,
   onRequestExitMenu,
 }) => {
   useEffect(() => {
@@ -54,11 +56,25 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               soundFX.playButtonClick();
               onResume();
             }}
-            className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-display text-lg font-bold border-b-4 border-emerald-900 shadow-md cursor-pointer transition-transform active:scale-95"
+            className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-display text-lg font-bold border-b-4 border-emerald-900 shadow-md cursor-pointer touch-manipulation transition-transform active:scale-95"
           >
             <Play className="w-5 h-5 fill-current" />
             <span>Lanjutkan petualangan</span>
           </button>
+
+          {onRestart && (
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playButtonClick();
+                onRestart();
+              }}
+              className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-display text-lg font-bold border-b-4 border-sky-900 shadow-md cursor-pointer touch-manipulation transition-transform active:scale-95"
+            >
+              <RotateCcw className="w-5 h-5" />
+              <span>Ulangi permainan</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -66,7 +82,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               soundFX.playButtonClick();
               onRequestExitMenu();
             }}
-            className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-amber-200 hover:bg-amber-300 text-amber-950 font-display text-lg font-bold border-b-4 border-amber-700/70 shadow-md cursor-pointer transition-transform active:scale-95"
+            className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-amber-200 hover:bg-amber-300 text-amber-950 font-display text-lg font-bold border-b-4 border-amber-700/70 shadow-md cursor-pointer touch-manipulation transition-transform active:scale-95"
           >
             <Home className="w-5 h-5" />
             <span>Kembali ke menu</span>

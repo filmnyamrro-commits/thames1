@@ -60,6 +60,7 @@ interface MultiplayerForestGameProps {
     updated: [PlayerProfile, PlayerProfile, PlayerProfile, PlayerProfile]
   ) => void;
   onExitToMenu: () => void;
+  onRestartGame: () => void;
   onGameComplete: (results: PlayerRunResult[]) => void;
 }
 
@@ -147,6 +148,26 @@ function isMovementKeyForScheme(keyLower: string, scheme: KeyboardScheme): boole
   return keyLower === 'i' || keyLower === 'j' || keyLower === 'k' || keyLower === 'l';
 }
 
+const CLASSIC_KONAMI_ARROWS = [
+  'arrowup',
+  'arrowup',
+  'arrowdown',
+  'arrowdown',
+  'arrowleft',
+  'arrowright',
+  'arrowleft',
+  'arrowright',
+];
+
+const FULL_CLASSIC_KONAMI = [...CLASSIC_KONAMI_ARROWS, 'b', 'a'];
+
+function getKonamiSequenceForScheme(scheme: KeyboardScheme | null): string[] | null {
+  if (scheme === 'wasd') return ['w', 'w', 's', 's', 'a', 'd', 'a', 'd'];
+  if (scheme === 'arrows') return CLASSIC_KONAMI_ARROWS;
+  if (scheme === 'ijkl') return ['i', 'i', 'k', 'k', 'j', 'l', 'j', 'l'];
+  return null;
+}
+
 interface MultiplayerPaneProps {
   playerIndex: number;
   playerCount: MultiplayerPlayerCount;
@@ -203,6 +224,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   const [flyingBerries, setFlyingBerries] = useState<FlyingFoodState[]>([]);
   const [tapRipples, setTapRipples] = useState<Array<{ id: number; xPercent: number; yPercent: number }>>([]);
   const [promptMsg, setPromptMsg] = useState<string | null>(null);
+  const [isDancing, setIsDancing] = useState(false);
   const [done, setDone] = useState(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
@@ -214,11 +236,25 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   const pressedKeysRef = useRef<Set<string>>(new Set());
   const posRef = useRef<{ x: number; y: number }>({ x: 50, y: 62 });
   const timersRef = useRef<number[]>([]);
+  const danceTimerRef = useRef<number | null>(null);
+  const schemeKonamiRef = useRef<string[]>([]);
+  const globalKonamiRef = useRef<string[]>([]);
 
   const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
     timersRef.current.push(id);
     return id;
+  }, []);
+
+  const triggerDance = useCallback((playSound: boolean) => {
+    setIsDancing(true);
+    if (playSound) {
+      soundFX.playDanceParty();
+    }
+    if (danceTimerRef.current) window.clearTimeout(danceTimerRef.current);
+    danceTimerRef.current = window.setTimeout(() => {
+      setIsDancing(false);
+    }, 4500);
   }, []);
 
   useEffect(() => {
@@ -227,6 +263,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         window.clearTimeout(id);
       }
       timersRef.current = [];
+      if (danceTimerRef.current) window.clearTimeout(danceTimerRef.current);
     };
   }, []);
 
@@ -327,6 +364,18 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         if (canWalk) {
           e.preventDefault();
           pressedKeysRef.current.add(keyLower);
+
+          if (!e.repeat) {
+            const seq = getKonamiSequenceForScheme(scheme);
+            if (seq) {
+              const nextBuf = [...schemeKonamiRef.current, keyLower].slice(-seq.length);
+              schemeKonamiRef.current = nextBuf;
+              if (nextBuf.length === seq.length && nextBuf.every((k, i) => k === seq[i])) {
+                schemeKonamiRef.current = [];
+                triggerDance(true);
+              }
+            }
+          }
         }
         return;
       }
@@ -409,6 +458,63 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
     openKeyboardChest,
     control.chestPromptBadge,
     scheduleTimeout,
+    triggerDance,
+  ]);
+
+  // Global/Mouse Konami listener:
+  // - In 2P mode, classic 8-arrow Konami (↑↑↓↓←→←→) also makes Mouse/Touch P2 dance
+  // - In 2P/3P/4P mode, full 10-key Konami (↑↑↓↓←→←→ B A) makes every player party-dance together
+  useEffect(() => {
+    const canDanceNow =
+      !globalPaused &&
+      modalChestIdx === null &&
+      activeChestIdx === null &&
+      flyingFood === null &&
+      !done;
+    if (!canDanceNow) return;
+
+    const handleKonamiKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.repeat) return;
+
+      const keyLower = e.key.toLowerCase();
+      const nextBuf = [...globalKonamiRef.current, keyLower].slice(-FULL_CLASSIC_KONAMI.length);
+      globalKonamiRef.current = nextBuf;
+
+      if (
+        scheme === null &&
+        playerCount === 2 &&
+        nextBuf.length >= CLASSIC_KONAMI_ARROWS.length
+      ) {
+        const lastEight = nextBuf.slice(-CLASSIC_KONAMI_ARROWS.length);
+        if (lastEight.every((k, i) => k === CLASSIC_KONAMI_ARROWS[i])) {
+          triggerDance(true);
+          return;
+        }
+      }
+
+      if (
+        nextBuf.length === FULL_CLASSIC_KONAMI.length &&
+        nextBuf.every((k, i) => k === FULL_CLASSIC_KONAMI[i])
+      ) {
+        globalKonamiRef.current = [];
+        triggerDance(playerIndex === 0);
+      }
+    };
+
+    window.addEventListener('keydown', handleKonamiKey);
+    return () => window.removeEventListener('keydown', handleKonamiKey);
+  }, [
+    globalPaused,
+    modalChestIdx,
+    activeChestIdx,
+    flyingFood,
+    done,
+    scheme,
+    playerCount,
+    playerIndex,
+    triggerDance,
   ]);
 
   // Direct tap/click on any chest (works on touch screens for every player)
@@ -823,6 +929,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
             facingLeft={facingLeft}
             isMoving={isMoving}
             isCelebrating={done}
+            isDancing={isDancing}
             isHungry={hunger < 60}
             isVeryHungry={hunger < 35}
             avatarId={profile.avatarId}
@@ -835,6 +942,8 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
             <div className="inline-block px-2.5 py-1 rounded-xl bg-amber-50/95 border-2 border-amber-900/50 shadow text-[10px] sm:text-xs font-bold text-amber-950 truncate max-w-full">
               {promptMsg
                 ? promptMsg
+                : isDancing
+                ? 'Asyik! Petualang sedang menari gembira!'
                 : isKbControlled && nearestChestIndex !== null
                 ? `Dekat Kotak #${nearestChestIndex + 1} · Tekan ${control.chestPromptBadge}`
                 : control.walkHint}
@@ -946,6 +1055,7 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
   onToggleFullscreen,
   onUpdateAllProfiles,
   onExitToMenu,
+  onRestartGame,
   onGameComplete,
 }) => {
   const levelConfig = LEVEL_CONFIGS[level];
@@ -1160,6 +1270,12 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
         <PauseModal
           suspendedByConfirm={showConfirmExit}
           onResume={() => setIsPaused(false)}
+          onRestart={() => {
+            setIsPaused(false);
+            soundFX.setTimerUrgent(false);
+            soundFX.setMusicMode('forest');
+            onRestartGame();
+          }}
           onRequestExitMenu={() => setShowConfirmExit(true)}
         />
       )}

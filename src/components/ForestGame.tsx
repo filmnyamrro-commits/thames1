@@ -27,6 +27,7 @@ interface ForestGameProps {
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   onExitToMenu: () => void;
+  onRestartGame: () => void;
   onGameComplete: (
     collectedFoods: FoodType[],
     correctCount: number,
@@ -68,6 +69,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   isFullscreen = false,
   onToggleFullscreen,
   onExitToMenu,
+  onRestartGame,
   onGameComplete,
 }) => {
   const levelConfig = LEVEL_CONFIGS[level];
@@ -924,6 +926,12 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         <PauseModal
           suspendedByConfirm={showConfirmExit}
           onResume={() => setIsPaused(false)}
+          onRestart={() => {
+            setIsPaused(false);
+            soundFX.setTimerUrgent(false);
+            soundFX.setMusicMode('forest');
+            onRestartGame();
+          }}
           onRequestExitMenu={() => setShowConfirmExit(true)}
         />
       )}
