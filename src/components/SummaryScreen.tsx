@@ -22,6 +22,7 @@ interface SummaryScreenProps {
   collectedFoods: FoodType[];
   correctCount: number;
   wrongCount: number;
+  fainted?: boolean;
   multiplayerResults?: PlayerResultSummary[] | null;
   leaderboard: LeaderboardEntry[];
   highlightEntryId: string | null;
@@ -40,6 +41,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
   collectedFoods,
   correctCount,
   wrongCount,
+  fainted = false,
   multiplayerResults = null,
   leaderboard,
   highlightEntryId,
@@ -55,7 +57,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
   const [showConfirmExit, setShowConfirmExit] = useState(false);
   const totalFoods = collectedFoods.length;
   const totalPoints = totalFoods; // 1 buah = 1 poin
-  const isPerfectScore = correctCount === levelConfig.totalChests && wrongCount === 0;
+  const isPerfectScore = !fainted && correctCount === levelConfig.totalChests && wrongCount === 0;
   const isLowFood = !multiplayerResults && totalFoods < 5;
   const reward = getRewardForPoints(totalPoints);
 
@@ -66,12 +68,12 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
     : [];
 
   useEffect(() => {
-    if (isLowFood) {
+    if (fainted || isLowFood) {
       soundFX.playDisappointed();
     } else {
       soundFX.playVictory();
     }
-  }, [isLowFood]);
+  }, [fainted, isLowFood]);
 
   const fruitCounts = collectedFoods.reduce<Record<string, number>>((acc, food) => {
     acc[food] = (acc[food] || 0) + 1;
@@ -103,6 +105,9 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
       : 'bg-emerald-100 border-emerald-700 text-emerald-950';
 
   const getResultHeadline = () => {
+    if (fainted) {
+      return 'KARAKTER PINGSAN KARENA KELAPARAN 0%!';
+    }
     if (totalPoints >= 16) {
       return `SELAMAT! KAMU BERHASIL MENGUMPULKAN ${totalFoods} BUAH (${totalPoints} POIN)!`;
     }
@@ -215,6 +220,11 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
                               <p className="text-xs font-semibold text-stone-600 tabular-nums">
                                 Kls {res.profile.grade} · Benar {res.correctCount}/10
                               </p>
+                              {res.fainted && (
+                                <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-rose-100 border border-rose-300 text-rose-800 text-[10px] font-bold">
+                                  Pingsan · Kelaparan 0%
+                                </span>
+                              )}
                             </div>
                           </div>
                           <div className="text-right shrink-0 tabular-nums">
@@ -232,6 +242,28 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
                 </div>
               );
             })()
+          ) : fainted ? (
+            <div className="w-full mb-4 rounded-3xl bg-gradient-to-b from-rose-200/80 via-amber-100/70 to-stone-100/80 border-2 border-rose-500/70 pt-5 pb-4 px-4 flex flex-col items-center relative overflow-hidden">
+              <div className="relative flex items-center justify-center gap-4 mb-2 min-h-[115px]">
+                <span className="font-display text-2xl text-amber-600 animate-star-pop">✦</span>
+                <div className="w-24 h-28 sm:w-28 sm:h-32 -rotate-90 translate-y-2 drop-shadow-[0_8px_10px_rgba(0,0,0,0.2)]">
+                  <AdventurerCharacterSvg
+                    avatarId={profile.avatarId}
+                    isFainted={true}
+                  />
+                </div>
+                <span
+                  className="font-display text-2xl text-amber-600 animate-star-pop"
+                  style={{ animationDelay: '0.45s' }}
+                >
+                  ✦
+                </span>
+              </div>
+
+              <p className="font-display text-base sm:text-lg font-bold text-rose-900">
+                Bar kelaparan mencapai 0%! Karakter pingsan dan permainan berakhir.
+              </p>
+            </div>
           ) : isPerfectScore ? (
             <div className="w-full mb-4 rounded-3xl bg-gradient-to-b from-amber-200/80 via-emerald-100/80 to-amber-100/70 border-2 border-amber-600/50 pt-6 pb-4 px-4 flex flex-col items-center relative overflow-hidden">
               <div className="relative flex items-end justify-center gap-4 mb-2 min-h-[120px]">

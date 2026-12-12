@@ -608,6 +608,15 @@ class SoundEffects {
     this.speakPhrase('Waktu habis! Coba lagi!', 380, 1.0, 0.98);
   }
 
+  playFaint() {
+    this.stopSpeech();
+    // Comic dizzy descending slide + soft collapse thud
+    this.playTone(460, 0.24, 'sine', 0, 0.18, 280);
+    this.playTone(310, 0.28, 'triangle', 0.18, 0.17, 155);
+    this.playTone(170, 0.34, 'sine', 0.38, 0.18, 92);
+    this.playTone(115, 0.22, 'triangle', 0.68, 0.24, 52);
+  }
+
   playStomachGrowl(veryHungry = false) {
     const nowMs = Date.now();
     if (nowMs - this.lastStomachGrowlMs < 900) return;

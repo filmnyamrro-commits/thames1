@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Keyboard,
@@ -45,6 +46,7 @@ export interface PlayerRunResult {
   correct: number;
   wrong: number;
   cheated: boolean;
+  fainted?: boolean;
 }
 
 interface MultiplayerForestGameProps {
@@ -225,6 +227,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   const [tapRipples, setTapRipples] = useState<Array<{ id: number; xPercent: number; yPercent: number }>>([]);
   const [promptMsg, setPromptMsg] = useState<string | null>(null);
   const [isDancing, setIsDancing] = useState(false);
+  const [isFainted, setIsFainted] = useState(false);
   const [done, setDone] = useState(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
@@ -278,6 +281,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   useEffect(() => {
     if (
       !isHungry ||
+      isFainted ||
       globalPaused ||
       modalChestIdx !== null ||
       activeChestIdx !== null ||
@@ -290,7 +294,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       soundFX.playStomachGrowl(isVeryHungry);
     }, intervalMs);
     return () => window.clearInterval(growlId);
-  }, [isHungry, isVeryHungry, globalPaused, modalChestIdx, activeChestIdx, done]);
+  }, [isHungry, isVeryHungry, isFainted, globalPaused, modalChestIdx, activeChestIdx, done]);
 
   const openedCount = chests.filter((c) => c.status !== 'closed').length;
 
@@ -320,6 +324,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         modalChestIdx !== null ||
         globalPaused ||
         flyingFood !== null ||
+        isFainted ||
         done
       ) {
         return;
@@ -352,6 +357,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       modalChestIdx === null &&
       activeChestIdx === null &&
       flyingFood === null &&
+      !isFainted &&
       !done;
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -452,6 +458,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
     modalChestIdx,
     activeChestIdx,
     flyingFood,
+    isFainted,
     done,
     nearestChestIndex,
     chests,
@@ -470,6 +477,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       modalChestIdx === null &&
       activeChestIdx === null &&
       flyingFood === null &&
+      !isFainted &&
       !done;
     if (!canDanceNow) return;
 
@@ -525,6 +533,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       modalChestIdx !== null ||
       globalPaused ||
       flyingFood !== null ||
+      isFainted ||
       done
     ) {
       return;
@@ -558,6 +567,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       activeChestIdx !== null ||
       globalPaused ||
       flyingFood !== null ||
+      isFainted ||
       done
     ) {
       return;
@@ -595,7 +605,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
 
   // Picking berries via touch/click inside pane
   const handlePickBerry = (originRect: DOMRect | null) => {
-    if (done || globalPaused || modalChestIdx !== null || activeChestIdx !== null) return;
+    if (done || isFainted || globalPaused || modalChestIdx !== null || activeChestIdx !== null) return;
     cheatedRef.current = true;
     const updatedFoods: FoodType[] = [...foodsRef.current, 'beri'];
     foodsRef.current = updatedFoods;
@@ -716,6 +726,23 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       const nextHunger = Math.max(0, hunger - 15);
       setWrongCount(nextWrong);
       setHunger(nextHunger);
+
+      if (nextHunger <= 0) {
+        setIsFainted(true);
+        soundFX.playFaint();
+        scheduleTimeout(() => {
+          setDone(true);
+          onFinish(playerIndex, {
+            foods: foodsRef.current,
+            correct: correctCount,
+            wrong: nextWrong,
+            cheated: cheatedRef.current,
+            fainted: true,
+          });
+        }, 1500);
+        return;
+      }
+
       if (remaining > 0 && nextHunger < 60) {
         soundFX.playStomachGrowl(nextHunger < 35);
       }
@@ -882,6 +909,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
               modalChestIdx !== null ||
               activeChestIdx !== null ||
               globalPaused ||
+              isFainted ||
               done ||
               openedCount >= chests.length
             }
@@ -921,17 +949,18 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
             <HollowTree />
           </div>
 
-          <ForestFrog paused={globalPaused || modalChestIdx !== null} />
+          <ForestFrog paused={globalPaused || modalChestIdx !== null || isFainted} />
 
           <AdventurerSprite
             xPercent={pos.x}
             yPercent={pos.y}
             facingLeft={facingLeft}
             isMoving={isMoving}
-            isCelebrating={done}
+            isCelebrating={done && !isFainted}
             isDancing={isDancing}
             isHungry={hunger < 60}
             isVeryHungry={hunger < 35}
+            isFainted={isFainted}
             avatarId={profile.avatarId}
           />
         </div>
@@ -939,8 +968,16 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         {/* Bottom Control Prompt */}
         {!modalChest && !done && (
           <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 px-2 w-full max-w-sm text-center">
-            <div className="inline-block px-2.5 py-1 rounded-xl bg-amber-50/95 border-2 border-amber-900/50 shadow text-[10px] sm:text-xs font-bold text-amber-950 truncate max-w-full">
-              {promptMsg
+            <div
+              className={`inline-block px-2.5 py-1 rounded-xl border-2 shadow text-[10px] sm:text-xs font-bold truncate max-w-full ${
+                isFainted
+                  ? 'bg-rose-100 border-rose-700 text-rose-950'
+                  : 'bg-amber-50/95 border-amber-900/50 text-amber-950'
+              }`}
+            >
+              {isFainted
+                ? 'Yah! Kelaparan 0% — Karakter pingsan!'
+                : promptMsg
                 ? promptMsg
                 : isDancing
                 ? 'Asyik! Petualang sedang menari gembira!'
@@ -965,14 +1002,27 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
           />
         )}
 
-        {/* Finished Waiting Overlay */}
+        {/* Finished / Fainted Waiting Overlay */}
         {done && (
           <div className="absolute inset-0 z-[45] flex items-center justify-center p-3 bg-emerald-950/75 backdrop-blur-sm">
-            <div className="bg-amber-50 rounded-3xl border-4 border-amber-900 p-4 text-center max-w-xs shadow-xl">
-              <CheckCircle2 className="w-9 h-9 text-emerald-700 mx-auto mb-1.5" />
+            <div
+              className={`rounded-3xl border-4 p-4 text-center max-w-xs shadow-xl ${
+                isFainted ? 'bg-rose-50 border-rose-800' : 'bg-amber-50 border-amber-900'
+              }`}
+            >
+              {isFainted ? (
+                <AlertTriangle className="w-9 h-9 text-rose-600 mx-auto mb-1.5" />
+              ) : (
+                <CheckCircle2 className="w-9 h-9 text-emerald-700 mx-auto mb-1.5" />
+              )}
               <h3 className="font-display text-lg font-bold text-amber-950 mb-1">
-                {profile.name} Selesai!
+                {isFainted ? `${profile.name} Pingsan!` : `${profile.name} Selesai!`}
               </h3>
+              {isFainted && (
+                <p className="text-xs font-bold text-rose-700 mb-1">
+                  Kelaparan mencapai 0% · Permainan berakhir!
+                </p>
+              )}
               <p className="font-mono text-base font-bold text-emerald-800 mb-1.5 tabular-nums">
                 {foods.length} Buah · {foods.length} Poin
               </p>

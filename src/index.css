@@ -200,6 +200,27 @@
   }
 }
 
+@keyframes faintCollapse {
+  0% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  20% {
+    transform: translateY(-4px) rotate(9deg);
+  }
+  42% {
+    transform: translateY(2px) rotate(-14deg);
+  }
+  70% {
+    transform: translateY(10px) rotate(-65deg) scale(0.97);
+  }
+  86% {
+    transform: translateY(19px) rotate(-92deg) scale(0.95);
+  }
+  100% {
+    transform: translateY(17px) rotate(-86deg) scale(0.96);
+  }
+}
+
 .animate-float-slow {
   animation: floatSlow 3.4s ease-in-out infinite;
 }
@@ -244,6 +265,11 @@
   animation: tapRipple 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.animate-faint-collapse {
+  animation: faintCollapse 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
   .animate-chest-bob,
@@ -255,7 +281,8 @@
   .animate-character-dance,
   .animate-note-float,
   .animate-podium-rise,
-  .animate-tap-ripple {
+  .animate-tap-ripple,
+  .animate-faint-collapse {
     animation: none !important;
   }
 }

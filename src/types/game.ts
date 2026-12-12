@@ -72,6 +72,7 @@ export interface PlayerResultSummary {
   correctCount: number;
   wrongCount: number;
   cheated: boolean;
+  fainted?: boolean;
   entryId: string;
 }
 

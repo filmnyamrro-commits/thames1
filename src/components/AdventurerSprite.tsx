@@ -9,6 +9,7 @@ interface AdventurerCharacterSvgProps {
   isSad?: boolean;
   isDancing?: boolean;
   isHungry?: boolean;
+  isFainted?: boolean;
   className?: string;
 }
 
@@ -19,10 +20,12 @@ export const AdventurerCharacterSvg: React.FC<AdventurerCharacterSvgProps> = ({
   isSad = false,
   isDancing = false,
   isHungry = false,
+  isFainted = false,
   className = 'w-full h-full',
 }) => {
   const avatarMeta = getAvatarMeta(avatarId);
-  const showHungry = isHungry && !isCelebrating && !isSad && !isDancing && !isImpatient;
+  const showHungry =
+    isHungry && !isFainted && !isCelebrating && !isSad && !isDancing && !isImpatient;
 
   return (
     <svg viewBox="0 0 80 96" className={className}>
@@ -101,7 +104,7 @@ export const AdventurerCharacterSvg: React.FC<AdventurerCharacterSvgProps> = ({
           <path d="M24 47 L13 55 L23 62" stroke="#FDBA74" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           <path d="M56 47 L67 55 L57 62" stroke="#FDBA74" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </>
-      ) : isSad ? (
+      ) : isSad || isFainted ? (
         <>
           <path d="M24 49 L19 67" stroke="#FDBA74" strokeWidth="7" strokeLinecap="round" />
           <path d="M56 49 L61 67" stroke="#FDBA74" strokeWidth="7" strokeLinecap="round" />
@@ -120,15 +123,22 @@ export const AdventurerCharacterSvg: React.FC<AdventurerCharacterSvgProps> = ({
         </>
       )}
 
-      {/* Head (slightly slumped down when sad or hungry) */}
-      <g transform={isSad ? 'translate(0, 3)' : showHungry ? 'translate(0, 1.5)' : undefined}>
+      {/* Head (slightly slumped down when sad, fainted, or hungry) */}
+      <g transform={isSad || isFainted ? 'translate(0, 3)' : showHungry ? 'translate(0, 1.5)' : undefined}>
         <circle cx="40" cy="31" r="16" fill="#FED7AA" stroke="#451A03" strokeWidth="2.8" />
         {/* Rosy cheeks */}
-        <circle cx="31" cy="34" r="2.6" fill="#FB7185" opacity={isSad || showHungry ? '0.35' : '0.75'} />
-        <circle cx="49" cy="34" r="2.6" fill="#FB7185" opacity={isSad || showHungry ? '0.35' : '0.75'} />
+        <circle cx="31" cy="34" r="2.6" fill="#FB7185" opacity={isSad || isFainted || showHungry ? '0.25' : '0.75'} />
+        <circle cx="49" cy="34" r="2.6" fill="#FB7185" opacity={isSad || isFainted || showHungry ? '0.25' : '0.75'} />
 
         {/* Eyes & Mouth */}
-        {isCelebrating || isDancing ? (
+        {isFainted ? (
+          <>
+            {/* X_X fainted eyes & dizzy wavy mouth */}
+            <path d="M31.5 27 L36.5 32 M36.5 27 L31.5 32" stroke="#1C1917" strokeWidth="2.3" strokeLinecap="round" />
+            <path d="M43.5 27 L48.5 32 M48.5 27 L43.5 32" stroke="#1C1917" strokeWidth="2.3" strokeLinecap="round" />
+            <path d="M35.5 38 Q38 35.5 40 38 Q42 40.5 44.5 37.5" stroke="#7C2D12" strokeWidth="2.1" strokeLinecap="round" fill="none" />
+          </>
+        ) : isCelebrating || isDancing ? (
           <>
             <path d="M31.5 30 Q34.5 26 37.5 30" stroke="#1C1917" strokeWidth="2.4" strokeLinecap="round" fill="none" />
             <path d="M42.5 30 Q45.5 26 48.5 30" stroke="#1C1917" strokeWidth="2.4" strokeLinecap="round" fill="none" />
@@ -202,6 +212,7 @@ interface AdventurerSpriteProps {
   isDancing?: boolean;
   isHungry?: boolean;
   isVeryHungry?: boolean;
+  isFainted?: boolean;
   onDismissImpatient?: () => void;
   avatarId?: AvatarId;
 }
@@ -217,11 +228,14 @@ export const AdventurerSprite: React.FC<AdventurerSpriteProps> = ({
   isDancing = false,
   isHungry = false,
   isVeryHungry = false,
+  isFainted = false,
   onDismissImpatient,
   avatarId = 'explorer_sari',
 }) => {
-  const showImpatientBubble = isImpatient && !isCelebrating && !isSad && !isDancing && !isMoving;
-  const showHungryBadge = isHungry && !showImpatientBubble && !isCelebrating && !isSad && !isDancing;
+  const showImpatientBubble =
+    isImpatient && !isFainted && !isCelebrating && !isSad && !isDancing && !isMoving;
+  const showHungryBadge =
+    isHungry && !isFainted && !showImpatientBubble && !isCelebrating && !isSad && !isDancing;
   const bubbleAlignClass =
     xPercent < 24
       ? 'left-0 translate-x-0'
@@ -238,8 +252,18 @@ export const AdventurerSprite: React.FC<AdventurerSpriteProps> = ({
         transform: 'translate(-50%, -85%)',
       }}
     >
+      {/* Fainted Dizzy Bubble & Stars */}
+      {isFainted && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute bottom-full mb-1 px-2.5 py-1 rounded-xl border-2 border-rose-700 bg-rose-100 text-rose-950 shadow-md whitespace-nowrap text-[11px] font-display font-bold ${bubbleAlignClass}`}
+        >
+          ✦ Pingsan! Kelaparan 0% ✦
+        </div>
+      )}
+
       {/* Dancing Musical Notes */}
-      {isDancing && !isCelebrating && !isSad && (
+      {isDancing && !isFainted && !isCelebrating && !isSad && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 flex items-center gap-5 font-display text-xl sm:text-2xl font-bold text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.75)]"
@@ -300,7 +324,9 @@ export const AdventurerSprite: React.FC<AdventurerSpriteProps> = ({
       >
         <div
           className={`w-16 h-20 sm:w-20 sm:h-24 drop-shadow-[0_6px_8px_rgba(0,0,0,0.45)] ${
-            isCelebrating
+            isFainted
+              ? 'animate-faint-collapse'
+              : isCelebrating
               ? 'animate-happy-jump'
               : isDancing
               ? 'animate-character-dance'
@@ -320,6 +346,7 @@ export const AdventurerSprite: React.FC<AdventurerSpriteProps> = ({
             isSad={isSad}
             isDancing={isDancing}
             isHungry={isHungry}
+            isFainted={isFainted}
           />
         </div>
       </div>

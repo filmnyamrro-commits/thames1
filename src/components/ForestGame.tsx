@@ -32,7 +32,8 @@ interface ForestGameProps {
     collectedFoods: FoodType[],
     correctCount: number,
     wrongCount: number,
-    cheated: boolean
+    cheated: boolean,
+    fainted?: boolean
   ) => void;
 }
 
@@ -103,6 +104,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   const [basketBouncing, setBasketBouncing] = useState(false);
   const [isCelebrating, setIsCelebrating] = useState(false);
   const [isSadResult, setIsSadResult] = useState(false);
+  const [isFainted, setIsFainted] = useState(false);
   const [isDancing, setIsDancing] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [showConfirmExit, setShowConfirmExit] = useState(false);
@@ -130,6 +132,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
     !showConfirmExit &&
     !isCelebrating &&
     !isSadResult &&
+    !isFainted &&
     flyingFood === null &&
     chests.some((c) => c.status === 'closed');
 
@@ -159,6 +162,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   useEffect(() => {
     if (
       !isHungry ||
+      isFainted ||
       isPaused ||
       showConfirmExit ||
       modalChestIndex !== null ||
@@ -177,6 +181,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   }, [
     isHungry,
     isVeryHungry,
+    isFainted,
     isPaused,
     showConfirmExit,
     modalChestIndex,
@@ -217,7 +222,8 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         isPaused ||
         showConfirmExit ||
         isCelebrating ||
-        isSadResult
+        isSadResult ||
+        isFainted
       ) {
         return;
       }
@@ -276,7 +282,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalChestIndex, activeChestIndex, isPaused, showConfirmExit, isCelebrating, isSadResult]);
+  }, [modalChestIndex, activeChestIndex, isPaused, showConfirmExit, isCelebrating, isSadResult, isFainted]);
 
   const openedCount = chests.filter((c) => c.status !== 'closed').length;
 
@@ -287,6 +293,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       modalChestIndex !== null ||
       isPaused ||
       showConfirmExit ||
+      isFainted ||
       flyingFood !== null
     ) {
       return;
@@ -320,6 +327,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       showConfirmExit ||
       isCelebrating ||
       isSadResult ||
+      isFainted ||
       flyingFood !== null
     ) {
       return;
@@ -393,6 +401,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         showConfirmExit ||
         isCelebrating ||
         isSadResult ||
+        isFainted ||
         chests.every((c) => c.status !== 'closed')
       ) {
         return;
@@ -434,6 +443,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       showConfirmExit,
       isCelebrating,
       isSadResult,
+      isFainted,
       chests,
     ]
   );
@@ -510,6 +520,22 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       const remainingAfter = updatedChests.filter((c) => c.status === 'closed').length;
       setWrongCount((prev) => prev + 1);
       setHunger(nextHunger);
+
+      if (nextHunger <= 0) {
+        setIsFainted(true);
+        soundFX.playFaint();
+        finishTimerRef.current = window.setTimeout(() => {
+          onGameComplete(
+            collectedFoodsRef.current,
+            correctCount,
+            nextWrong,
+            cheatedRef.current,
+            true
+          );
+        }, 1900);
+        return;
+      }
+
       if (remainingAfter > 0 && nextHunger < 60) {
         soundFX.playStomachGrowl(nextHunger < 35);
       }
@@ -776,6 +802,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
               showConfirmExit ||
               isCelebrating ||
               isSadResult ||
+              isFainted ||
               openedCount >= chests.length
             }
             onPickBerry={handlePickBerry}
@@ -816,7 +843,8 @@ export const ForestGame: React.FC<ForestGameProps> = ({
               isPaused ||
               showConfirmExit ||
               isCelebrating ||
-              isSadResult
+              isSadResult ||
+              isFainted
             }
           />
 
@@ -832,6 +860,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
             isDancing={isDancing}
             isHungry={hunger < 60}
             isVeryHungry={hunger < 35}
+            isFainted={isFainted}
             onDismissImpatient={() => {
               soundFX.playButtonClick();
               dismissIdle();
@@ -842,8 +871,16 @@ export const ForestGame: React.FC<ForestGameProps> = ({
 
         {/* Bottom Prompt Helper Bar */}
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-4 w-full max-w-md text-center">
-          <div className="inline-block px-4 py-2 rounded-2xl bg-amber-50/90 border-2 border-amber-900/50 shadow-md text-xs sm:text-sm font-bold text-amber-950">
-            {isCelebrating
+          <div
+            className={`inline-block px-4 py-2 rounded-2xl border-2 shadow-md text-xs sm:text-sm font-bold ${
+              isFainted
+                ? 'bg-rose-100 border-rose-700 text-rose-950'
+                : 'bg-amber-50/90 border-amber-900/50 text-amber-950'
+            }`}
+          >
+            {isFainted
+              ? 'Yah! Kelaparan 0% — Karakter pingsan! Permainan berakhir...'
+              : isCelebrating
               ? 'NILAI SEMPURNA! Semua jawaban benar!'
               : isDancing
               ? 'Asyik! Petualang sedang menari gembira!'

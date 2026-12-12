@@ -50,6 +50,7 @@ export default function App() {
   const [finalFoods, setFinalFoods] = useState<FoodType[]>([]);
   const [finalCorrect, setFinalCorrect] = useState(0);
   const [finalWrong, setFinalWrong] = useState(0);
+  const [finalFainted, setFinalFainted] = useState(false);
   const [multiplayerResults, setMultiplayerResults] = useState<PlayerResultSummary[] | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -158,6 +159,7 @@ export default function App() {
     ];
     setSelectedLevel(level);
     setQuestionSets(drawnSets);
+    setFinalFainted(false);
     setMultiplayerResults(null);
     setGameKey((k) => k + 1);
     setScreen('playing');
@@ -167,7 +169,8 @@ export default function App() {
     collectedFoods: FoodType[],
     correctCount: number,
     wrongCount: number,
-    cheated: boolean
+    cheated: boolean,
+    fainted = false
   ) => {
     const points = collectedFoods.length;
     const reward = getRewardForPoints(points);
@@ -195,6 +198,7 @@ export default function App() {
     setFinalFoods(collectedFoods);
     setFinalCorrect(correctCount);
     setFinalWrong(wrongCount);
+    setFinalFainted(fainted);
     setScreen('summary');
   };
 
@@ -228,6 +232,7 @@ export default function App() {
         correctCount: run.correct,
         wrongCount: run.wrong,
         cheated: run.cheated,
+        fainted: Boolean(run.fainted),
         entryId,
       });
     });
@@ -243,6 +248,7 @@ export default function App() {
     setFinalFoods(bestSummary.foods);
     setFinalCorrect(bestSummary.correctCount);
     setFinalWrong(bestSummary.wrongCount);
+    setFinalFainted(false);
     setMultiplayerResults(summaries);
     setScreen('summary');
   };
@@ -337,6 +343,7 @@ export default function App() {
       collectedFoods={finalFoods}
       correctCount={finalCorrect}
       wrongCount={finalWrong}
+      fainted={finalFainted}
       multiplayerResults={multiplayerResults}
       leaderboard={leaderboard}
       highlightEntryId={lastEntryId}
