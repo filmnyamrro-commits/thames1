@@ -231,7 +231,17 @@ class SoundEffects {
     }
   }
 
-  private speakPhrase(text: string, delayMs = 340, pitch = 1.06, rate = 1.02) {
+  public stopVoice() {
+    this.stopSpeech();
+  }
+
+  private speakPhrase(
+    text: string,
+    delayMs = 340,
+    pitch = 1.06,
+    rate = 1.02,
+    maxDuckMs = 2800
+  ) {
     if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     this.stopSpeech();
 
@@ -272,7 +282,7 @@ class SoundEffects {
         };
         utterance.onend = restoreMusic;
         utterance.onerror = restoreMusic;
-        window.setTimeout(restoreMusic, 2800);
+        window.setTimeout(restoreMusic, maxDuckMs);
 
         synth.speak(utterance);
       } catch {
@@ -1473,6 +1483,18 @@ class SoundEffects {
     for (const n of notes) {
       this.playTone(n.f, n.d, 'triangle', n.t, 0.18);
     }
+  }
+
+  playSquirrelChatter() {
+    // Cute bouncy squirrel "cuit-cuit-cit!" chatter + cheerful chime
+    this.playTone(980, 0.065, 'sine', 0, 0.16, 1520);
+    this.playTone(1180, 0.065, 'sine', 0.08, 0.16, 1760);
+    this.playTone(1060, 0.075, 'sine', 0.16, 0.15, 1640);
+    this.playTone(783.99, 0.14, 'triangle', 0.25, 0.15, 1046.5);
+  }
+
+  speakTutorExplanation(text: string) {
+    this.speakPhrase(text, 80, 1.14, 0.98, 12000);
   }
 }
 

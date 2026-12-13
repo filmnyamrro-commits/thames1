@@ -40,6 +40,7 @@ import { LevelParticles } from './LevelParticles';
 import { MusicalMushrooms } from './MusicalMushrooms';
 import { PauseModal } from './PauseModal';
 import { QuestionModal } from './QuestionModal';
+import { SquirrelTutorModal } from './SquirrelTutorModal';
 import { TreasureChest } from './TreasureChest';
 
 export interface PlayerRunResult {
@@ -222,6 +223,8 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   const [isDancing, setIsDancing] = useState(false);
   const [isFainted, setIsFainted] = useState(false);
   const [done, setDone] = useState(false);
+  const [consecutiveWrong, setConsecutiveWrong] = useState(0);
+  const [showSquirrelTutor, setShowSquirrelTutor] = useState(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
@@ -235,6 +238,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   const danceTimerRef = useRef<number | null>(null);
   const schemeKonamiRef = useRef<string[]>([]);
   const globalKonamiRef = useRef<string[]>([]);
+  const pendingTutorFinishRef = useRef<PlayerRunResult | null>(null);
 
   const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
@@ -276,6 +280,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       !isHungry ||
       isFainted ||
       globalPaused ||
+      showSquirrelTutor ||
       modalChestIdx !== null ||
       activeChestIdx !== null ||
       done
@@ -287,7 +292,16 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       soundFX.playStomachGrowl(isVeryHungry);
     }, intervalMs);
     return () => window.clearInterval(growlId);
-  }, [isHungry, isVeryHungry, isFainted, globalPaused, modalChestIdx, activeChestIdx, done]);
+  }, [
+    isHungry,
+    isVeryHungry,
+    isFainted,
+    globalPaused,
+    showSquirrelTutor,
+    modalChestIdx,
+    activeChestIdx,
+    done,
+  ]);
 
   const openedCount = chests.filter((c) => c.status !== 'closed').length;
 
@@ -316,6 +330,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         activeChestIdx !== null ||
         modalChestIdx !== null ||
         globalPaused ||
+        showSquirrelTutor ||
         flyingFood !== null ||
         isFainted ||
         done
@@ -338,7 +353,16 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         setModalChestIdx(chest.index);
       }, 220);
     },
-    [activeChestIdx, modalChestIdx, globalPaused, flyingFood, done, scheduleTimeout]
+    [
+      activeChestIdx,
+      modalChestIdx,
+      globalPaused,
+      showSquirrelTutor,
+      flyingFood,
+      isFainted,
+      done,
+      scheduleTimeout,
+    ]
   );
 
   // Smooth 60fps keyboard walking & chest activation for assigned scheme
@@ -347,6 +371,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
 
     const canWalk =
       !globalPaused &&
+      !showSquirrelTutor &&
       modalChestIdx === null &&
       activeChestIdx === null &&
       flyingFood === null &&
@@ -448,6 +473,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   }, [
     scheme,
     globalPaused,
+    showSquirrelTutor,
     modalChestIdx,
     activeChestIdx,
     flyingFood,
@@ -467,6 +493,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   useEffect(() => {
     const canDanceNow =
       !globalPaused &&
+      !showSquirrelTutor &&
       modalChestIdx === null &&
       activeChestIdx === null &&
       flyingFood === null &&
@@ -525,6 +552,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       activeChestIdx !== null ||
       modalChestIdx !== null ||
       globalPaused ||
+      showSquirrelTutor ||
       flyingFood !== null ||
       isFainted ||
       done
@@ -559,6 +587,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       modalChestIdx !== null ||
       activeChestIdx !== null ||
       globalPaused ||
+      showSquirrelTutor ||
       flyingFood !== null ||
       isFainted ||
       done
@@ -599,7 +628,16 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
 
   // Picking berries via touch/click inside pane
   const handlePickBerry = (originRect: DOMRect | null) => {
-    if (done || isFainted || globalPaused || modalChestIdx !== null || activeChestIdx !== null) return;
+    if (
+      done ||
+      isFainted ||
+      globalPaused ||
+      showSquirrelTutor ||
+      modalChestIdx !== null ||
+      activeChestIdx !== null
+    ) {
+      return;
+    }
     cheatedRef.current = true;
     const updatedFoods: FoodType[] = [...foodsRef.current, 'beri'];
     foodsRef.current = updatedFoods;
@@ -654,6 +692,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
 
     if (won && earnedCount > 0) {
       const nextCorrect = correctCount + 1;
+      setConsecutiveWrong(0);
       setCorrectCount(nextCorrect);
       setHunger((prev) => Math.min(100, prev + 15));
 
@@ -722,6 +761,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       setHunger(nextHunger);
 
       if (nextHunger <= 0) {
+        setConsecutiveWrong(0);
         setIsFainted(true);
         soundFX.playFaint();
         scheduleTimeout(() => {
@@ -737,6 +777,22 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         return;
       }
 
+      const nextStreak = consecutiveWrong + 1;
+      if (nextStreak >= 3) {
+        setConsecutiveWrong(0);
+        setShowSquirrelTutor(true);
+        if (remaining === 0) {
+          pendingTutorFinishRef.current = {
+            foods: foodsRef.current,
+            correct: correctCount,
+            wrong: nextWrong,
+            cheated: cheatedRef.current,
+          };
+        }
+        return;
+      }
+
+      setConsecutiveWrong(nextStreak);
       if (remaining > 0 && nextHunger < 60) {
         soundFX.playStomachGrowl(nextHunger < 35);
       }
@@ -869,6 +925,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
               modalChestIdx !== null ||
               activeChestIdx !== null ||
               globalPaused ||
+              showSquirrelTutor ||
               isFainted ||
               done ||
               openedCount >= chests.length
@@ -953,12 +1010,32 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
           <QuestionModal
             chest={modalChest}
             timeLimitSeconds={levelConfig.timeLimitSeconds}
-            paused={globalPaused}
+            paused={globalPaused || showSquirrelTutor}
             contained={true}
             keyboardScheme={scheme}
             manageAudioMode={false}
             playerLabel={`${profile.name} (${control.positionLabel})`}
             onResolve={handleResolveQuestion}
+          />
+        )}
+
+        {/* Contained Wise Squirrel Tutor Overlay on 3 Consecutive Wrong Answers */}
+        {showSquirrelTutor && !done && (
+          <SquirrelTutorModal
+            contained={true}
+            playerLabel={`${profile.name} (${control.positionLabel})`}
+            keyboardScheme={scheme}
+            onClose={() => {
+              setShowSquirrelTutor(false);
+              const pending = pendingTutorFinishRef.current;
+              if (pending) {
+                pendingTutorFinishRef.current = null;
+                setDone(true);
+                onFinish(playerIndex, pending);
+              } else if (hunger < 60) {
+                soundFX.playStomachGrowl(hunger < 35);
+              }
+            }}
           />
         )}
 

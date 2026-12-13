@@ -17,6 +17,7 @@ import { LevelParticles } from './LevelParticles';
 import { MusicalMushrooms } from './MusicalMushrooms';
 import { PauseModal } from './PauseModal';
 import { QuestionModal } from './QuestionModal';
+import { SquirrelTutorModal } from './SquirrelTutorModal';
 import { TreasureChest } from './TreasureChest';
 
 interface ForestGameProps {
@@ -109,6 +110,8 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   const [isDancing, setIsDancing] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [showConfirmExit, setShowConfirmExit] = useState(false);
+  const [consecutiveWrong, setConsecutiveWrong] = useState(0);
+  const [showSquirrelTutor, setShowSquirrelTutor] = useState(false);
   const [flyingFood, setFlyingFood] = useState<FlyingFoodState | null>(null);
   const [flyingBerries, setFlyingBerries] = useState<FlyingFoodState[]>([]);
   const [tapRipples, setTapRipples] = useState<Array<{ id: number; xPercent: number; yPercent: number }>>([]);
@@ -125,12 +128,19 @@ export const ForestGame: React.FC<ForestGameProps> = ({
   const moveTimerRef = useRef<number | null>(null);
   const danceTimerRef = useRef<number | null>(null);
   const konamiBufferRef = useRef<string[]>([]);
+  const pendingTutorCompletionRef = useRef<{
+    updatedChests: ForestChest[];
+    nextFoods: FoodType[];
+    nextCorrect: number;
+    nextWrong: number;
+  } | null>(null);
 
   const canCheckIdle =
     modalChestIndex === null &&
     activeChestIndex === null &&
     !isPaused &&
     !showConfirmExit &&
+    !showSquirrelTutor &&
     !isCelebrating &&
     !isSadResult &&
     !isFainted &&
@@ -151,6 +161,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       isFainted ||
       isPaused ||
       showConfirmExit ||
+      showSquirrelTutor ||
       modalChestIndex !== null ||
       activeChestIndex !== null ||
       isCelebrating ||
@@ -170,6 +181,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
     isFainted,
     isPaused,
     showConfirmExit,
+    showSquirrelTutor,
     modalChestIndex,
     activeChestIndex,
     isCelebrating,
@@ -183,6 +195,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       isFainted ||
       isPaused ||
       showConfirmExit ||
+      showSquirrelTutor ||
       modalChestIndex !== null ||
       isCelebrating ||
       isSadResult
@@ -195,7 +208,16 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       soundFX.playLevelAmbient(level);
     }, ambientIntervalMs);
     return () => window.clearInterval(ambientId);
-  }, [level, isFainted, isPaused, showConfirmExit, modalChestIndex, isCelebrating, isSadResult]);
+  }, [
+    level,
+    isFainted,
+    isPaused,
+    showConfirmExit,
+    showSquirrelTutor,
+    modalChestIndex,
+    isCelebrating,
+    isSadResult,
+  ]);
 
   // Clean up any pending timers on unmount
   useEffect(() => {
@@ -227,6 +249,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         activeChestIndex !== null ||
         isPaused ||
         showConfirmExit ||
+        showSquirrelTutor ||
         isCelebrating ||
         isSadResult ||
         isFainted
@@ -288,7 +311,16 @@ export const ForestGame: React.FC<ForestGameProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalChestIndex, activeChestIndex, isPaused, showConfirmExit, isCelebrating, isSadResult, isFainted]);
+  }, [
+    modalChestIndex,
+    activeChestIndex,
+    isPaused,
+    showConfirmExit,
+    showSquirrelTutor,
+    isCelebrating,
+    isSadResult,
+    isFainted,
+  ]);
 
   const openedCount = chests.filter((c) => c.status !== 'closed').length;
 
@@ -299,6 +331,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       modalChestIndex !== null ||
       isPaused ||
       showConfirmExit ||
+      showSquirrelTutor ||
       isFainted ||
       flyingFood !== null
     ) {
@@ -331,6 +364,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       activeChestIndex !== null ||
       isPaused ||
       showConfirmExit ||
+      showSquirrelTutor ||
       isCelebrating ||
       isSadResult ||
       isFainted ||
@@ -406,6 +440,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         activeChestIndex !== null ||
         isPaused ||
         showConfirmExit ||
+        showSquirrelTutor ||
         isCelebrating ||
         isSadResult ||
         isFainted ||
@@ -448,6 +483,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       activeChestIndex,
       isPaused,
       showConfirmExit,
+      showSquirrelTutor,
       isCelebrating,
       isSadResult,
       isFainted,
@@ -480,6 +516,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
     if (won && earnedCount > 0) {
       const gainedFruits = Array.from({ length: earnedCount }, () => chestFood);
       const nextCorrect = correctCount + 1;
+      setConsecutiveWrong(0);
       setCorrectCount((prev) => prev + 1);
       setHunger((prev) => Math.min(100, prev + 15));
 
@@ -529,6 +566,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       setHunger(nextHunger);
 
       if (nextHunger <= 0) {
+        setConsecutiveWrong(0);
         setIsFainted(true);
         soundFX.playFaint();
         finishTimerRef.current = window.setTimeout(() => {
@@ -543,6 +581,22 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         return;
       }
 
+      const nextStreak = consecutiveWrong + 1;
+      if (nextStreak >= 3) {
+        setConsecutiveWrong(0);
+        setShowSquirrelTutor(true);
+        if (remainingAfter === 0) {
+          pendingTutorCompletionRef.current = {
+            updatedChests,
+            nextFoods: collectedFoodsRef.current,
+            nextCorrect: correctCount,
+            nextWrong,
+          };
+        }
+        return;
+      }
+
+      setConsecutiveWrong(nextStreak);
       if (remainingAfter > 0 && nextHunger < 60) {
         soundFX.playStomachGrowl(nextHunger < 35);
       }
@@ -926,8 +980,30 @@ export const ForestGame: React.FC<ForestGameProps> = ({
         <QuestionModal
           chest={activeModalChest}
           timeLimitSeconds={levelConfig.timeLimitSeconds}
-          paused={isPaused || showConfirmExit}
+          paused={isPaused || showConfirmExit || showSquirrelTutor}
           onResolve={handleResolveQuestion}
+        />
+      )}
+
+      {/* Wise Squirrel Tutor Modal on 3 Consecutive Wrong Answers */}
+      {showSquirrelTutor && (
+        <SquirrelTutorModal
+          onClose={() => {
+            setShowSquirrelTutor(false);
+            const pending = pendingTutorCompletionRef.current;
+            if (pending) {
+              pendingTutorCompletionRef.current = null;
+              checkAllCompleted(
+                pending.updatedChests,
+                pending.nextFoods,
+                pending.nextCorrect,
+                pending.nextWrong,
+                350
+              );
+            } else if (hunger < 60) {
+              soundFX.playStomachGrowl(hunger < 35);
+            }
+          }}
         />
       )}
 
