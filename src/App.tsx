@@ -111,6 +111,11 @@ export default function App() {
     };
   }, []);
 
+  // Switch between menu soundtrack and level-specific soundtrack & SFX
+  useEffect(() => {
+    soundFX.setMusicContext(screen === 'playing' ? selectedLevel : 'menu');
+  }, [screen, selectedLevel]);
+
   const profile = profiles[0];
 
   const handleUpdateProfile = (updated: PlayerProfile) => {
@@ -157,6 +162,9 @@ export default function App() {
       getQuestionsForLevel(level, cfg.totalChests),
       getQuestionsForLevel(level, cfg.totalChests),
     ];
+    soundFX.setMusicContext(level);
+    soundFX.setMusicMode('forest');
+    soundFX.playLevelStart(level);
     setSelectedLevel(level);
     setQuestionSets(drawnSets);
     setFinalFainted(false);

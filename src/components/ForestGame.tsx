@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Maximize2, Minimize2, PackageOpen, Pause, Utensils, Volume2, VolumeX } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ALL_FOODS, LEVEL_CONFIGS, shuffleArray } from '../data/questions';
@@ -13,6 +13,7 @@ import { BerryBushes } from './BerryBushes';
 import { ConfirmExitMenuModal } from './ConfirmExitMenuModal';
 import { ForestFrog } from './ForestFrog';
 import { HollowTree } from './HollowTree';
+import { LevelParticles } from './LevelParticles';
 import { MusicalMushrooms } from './MusicalMushrooms';
 import { PauseModal } from './PauseModal';
 import { QuestionModal } from './QuestionModal';
@@ -140,21 +141,6 @@ export const ForestGame: React.FC<ForestGameProps> = ({
     soundFX.playIdleReminder();
   });
 
-  // Ambient fireflies or leaves memoized so positions stay stable
-  const ambientParticles = useMemo(
-    () =>
-      Array.from(
-        { length: level === 'impossible' ? 22 : level === 'extreme' ? 18 : level === 'hard' ? 14 : 8 },
-        (_, i) => ({
-        id: i,
-        left: `${8 + ((i * 13) % 85)}%`,
-        top: `${12 + ((i * 19) % 72)}%`,
-        delay: `${(i * 0.65).toFixed(2)}s`,
-        duration: `${4 + (i % 3) * 1.4}s`,
-      })),
-    [level]
-  );
-
   const isHungry = hunger < 60;
   const isVeryHungry = hunger < 35;
 
@@ -190,6 +176,26 @@ export const ForestGame: React.FC<ForestGameProps> = ({
     isSadResult,
     chests,
   ]);
+
+  // Periodic level-specific ambient atmosphere sound effect during active exploration
+  useEffect(() => {
+    if (
+      isFainted ||
+      isPaused ||
+      showConfirmExit ||
+      modalChestIndex !== null ||
+      isCelebrating ||
+      isSadResult
+    ) {
+      return;
+    }
+    const ambientIntervalMs =
+      level === 'impossible' ? 8500 : level === 'extreme' ? 9000 : 10500;
+    const ambientId = window.setInterval(() => {
+      soundFX.playLevelAmbient(level);
+    }, ambientIntervalMs);
+    return () => window.clearInterval(ambientId);
+  }, [level, isFainted, isPaused, showConfirmExit, modalChestIndex, isCelebrating, isSadResult]);
 
   // Clean up any pending timers on unmount
   useEffect(() => {
@@ -348,6 +354,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       setTapRipples((prev) => prev.filter((r) => r.id !== rippleId));
     }, 440);
 
+    soundFX.playFootstep();
     setFacingLeft(nextX < adventurerPos.x);
     setAdventurerPos({ x: nextX, y: nextY });
     setIsMoving(true);
@@ -737,42 +744,8 @@ export const ForestGame: React.FC<ForestGameProps> = ({
           className={`absolute inset-0 bg-gradient-to-b ${levelConfig.themeTint} pointer-events-none`}
         />
 
-        {/* Ambient Forest Particles (Eclipse Embers on Impossible, Sparks on Extreme, Fireflies on Hard, Leaves on Easy/Medium) */}
-        <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
-          {ambientParticles.map((p) =>
-            level === 'hard' || level === 'extreme' || level === 'impossible' ? (
-              <span
-                key={p.id}
-                className={`absolute w-2.5 h-2.5 rounded-full ${
-                  level === 'impossible'
-                    ? p.id % 2 === 0
-                      ? 'bg-rose-400 shadow-[0_0_12px_#FB7185]'
-                      : 'bg-amber-300 shadow-[0_0_12px_#F59E0B]'
-                    : level === 'extreme'
-                    ? p.id % 2 === 0
-                      ? 'bg-fuchsia-300 shadow-[0_0_12px_#E879F9]'
-                      : 'bg-amber-300 shadow-[0_0_12px_#F59E0B]'
-                    : 'bg-amber-300 shadow-[0_0_10px_#FCD34D]'
-                }`}
-                style={{
-                  left: p.left,
-                  top: p.top,
-                  animation: `fireflyGlow ${p.duration} ease-in-out ${p.delay} infinite`,
-                }}
-              />
-            ) : (
-              <span
-                key={p.id}
-                className="absolute w-3 h-2 rounded-full bg-lime-300/80 border border-emerald-800/30"
-                style={{
-                  left: p.left,
-                  top: '-5%',
-                  animation: `leafDrift ${Number.parseFloat(p.duration) + 3}s linear ${p.delay} infinite`,
-                }}
-              />
-            )
-          )}
-        </div>
+        {/* Ambient Forest Particles per Difficulty Level */}
+        <LevelParticles level={level} />
 
         {/* 10 Scattered Treasure Chests & Background Interactive Props */}
         <div

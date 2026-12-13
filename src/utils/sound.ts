@@ -1,4 +1,7 @@
+import { DifficultyLevel } from '../types/game';
+
 export type MusicMode = 'forest' | 'timer';
+export type MusicContext = 'menu' | DifficultyLevel;
 
 const MUSIC_GAIN_ACTIVE = 0.78;
 
@@ -23,9 +26,11 @@ class SoundEffects {
 
   public muted = false;
   private musicMode: MusicMode = 'forest';
+  private musicContext: MusicContext = 'menu';
   private timerUrgent = false;
   private musicActive = false;
   private lastStomachGrowlMs = 0;
+  private lastFootstepMs = 0;
   private praiseIndex = 0;
   private speechUnlocked = false;
 
@@ -37,6 +42,10 @@ class SoundEffects {
         // Ignore browser speech initialization errors
       }
     }
+  }
+
+  private get activeLevel(): DifficultyLevel | null {
+    return this.musicContext === 'menu' ? null : this.musicContext;
   }
 
   private unlockSpeech() {
@@ -112,6 +121,23 @@ class SoundEffects {
     return this.masterCompressor;
   }
 
+  private getTargetFilterCutoff(context: MusicContext): number {
+    switch (context) {
+      case 'menu':
+        return 1750;
+      case 'easy':
+        return 2250;
+      case 'medium':
+        return 2050;
+      case 'hard':
+        return 1800;
+      case 'extreme':
+        return 2400;
+      case 'impossible':
+        return 2750;
+    }
+  }
+
   private ensureMusicBus(ctx: AudioContext): AudioNode {
     if (!this.musicFilter || !this.musicGain) {
       const masterOut = this.ensureMasterOutput(ctx);
@@ -120,10 +146,13 @@ class SoundEffects {
       gain.gain.setValueAtTime(this.muted ? 0 : MUSIC_GAIN_ACTIVE, ctx.currentTime);
       gain.connect(masterOut);
 
-      // Gentle warm low-pass filter to keep tones soothing and mellow
+      // Gentle warm low-pass filter tuned per music context
       const warmFilter = ctx.createBiquadFilter();
       warmFilter.type = 'lowpass';
-      warmFilter.frequency.setValueAtTime(1950, ctx.currentTime);
+      warmFilter.frequency.setValueAtTime(
+        this.getTargetFilterCutoff(this.musicContext),
+        ctx.currentTime
+      );
       warmFilter.Q.setValueAtTime(0.55, ctx.currentTime);
       warmFilter.connect(gain);
 
@@ -139,7 +168,7 @@ class SoundEffects {
       echoFeedback.gain.setValueAtTime(0.32, ctx.currentTime);
 
       const echoWet = ctx.createGain();
-      echoWet.gain.setValueAtTime(0.36, ctx.currentTime);
+      echoWet.gain.setValueAtTime(0.34, ctx.currentTime);
 
       warmFilter.connect(delay);
       delay.connect(echoFilter);
@@ -257,6 +286,28 @@ class SoundEffects {
     void this.ensureAudioRunning();
   }
 
+  public setMusicContext(context: MusicContext) {
+    if (this.musicContext === context) return;
+    this.musicContext = context;
+    this.stepIndex = 0;
+
+    if (this.ctx && this.musicFilter) {
+      this.musicFilter.frequency.setTargetAtTime(
+        this.getTargetFilterCutoff(context),
+        this.ctx.currentTime,
+        0.15
+      );
+    }
+
+    if (this.musicTimerId !== null) {
+      window.clearTimeout(this.musicTimerId);
+      this.musicTimerId = null;
+    }
+    if (this.musicActive && !this.muted) {
+      this.scheduleNextBeat();
+    }
+  }
+
   public setMusicMode(mode: MusicMode) {
     if (this.musicMode === mode) return;
     this.musicMode = mode;
@@ -310,6 +361,81 @@ class SoundEffects {
     osc.stop(now + duration + 0.04);
   }
 
+  private playNoise(
+    duration: number,
+    filterType: BiquadFilterType,
+    filterFreq: number,
+    q: number,
+    volume: number,
+    startOffset = 0,
+    toMusicBus = false
+  ) {
+    const ctx = this.getContext(false);
+    if (!ctx || this.muted || ctx.state !== 'running') return;
+    const target = toMusicBus ? this.ensureMusicBus(ctx) : this.ensureMasterOutput(ctx);
+
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.42));
+    }
+
+    const now = ctx.currentTime + startOffset;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterFreq, now);
+    filter.Q.setValueAtTime(q, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(target);
+
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
+  private getStepIntervalMs(): number {
+    if (this.musicMode === 'timer') {
+      switch (this.musicContext) {
+        case 'impossible':
+          return this.timerUrgent ? 140 : 175;
+        case 'extreme':
+          return this.timerUrgent ? 155 : 195;
+        case 'hard':
+          return this.timerUrgent ? 175 : 225;
+        case 'medium':
+          return this.timerUrgent ? 190 : 245;
+        case 'easy':
+          return this.timerUrgent ? 200 : 255;
+        case 'menu':
+          return this.timerUrgent ? 210 : 270;
+      }
+    }
+
+    switch (this.musicContext) {
+      case 'menu':
+        return 440; // Calm, cozy woodland hearth tempo
+      case 'easy':
+        return 340; // Cheerful bright meadow walk
+      case 'medium':
+        return 310; // Flowing emerald river valley
+      case 'hard':
+        return 275; // Mysterious dusk exploration
+      case 'extreme':
+        return 225; // Urgent thunderstorm chase
+      case 'impossible':
+        return 190; // Intense crystal eclipse boss theme
+    }
+  }
+
   private scheduleNextBeat = () => {
     if (!this.musicActive || this.muted) {
       this.musicTimerId = null;
@@ -318,37 +444,52 @@ class SoundEffects {
 
     const ctx = this.getContext(false);
     if (ctx && ctx.state === 'running') {
-      if (this.musicMode === 'forest') {
-        this.playForestStep(this.stepIndex);
-      } else {
+      if (this.musicMode === 'timer') {
         this.playTimerStep(this.stepIndex);
+      } else {
+        switch (this.musicContext) {
+          case 'menu':
+            this.playMenuStep(this.stepIndex);
+            break;
+          case 'easy':
+            this.playEasyLevelStep(this.stepIndex);
+            break;
+          case 'medium':
+            this.playMediumLevelStep(this.stepIndex);
+            break;
+          case 'hard':
+            this.playHardLevelStep(this.stepIndex);
+            break;
+          case 'extreme':
+            this.playExtremeLevelStep(this.stepIndex);
+            break;
+          case 'impossible':
+            this.playImpossibleLevelStep(this.stepIndex);
+            break;
+        }
       }
       this.stepIndex = (this.stepIndex + 1) % 32;
     }
 
-    const intervalMs =
-      this.musicMode === 'forest' ? 430 : this.timerUrgent ? 210 : 270;
-
-    this.musicTimerId = window.setTimeout(this.scheduleNextBeat, intervalMs);
+    this.musicTimerId = window.setTimeout(this.scheduleNextBeat, this.getStepIntervalMs());
   };
 
-  private playForestStep(step: number) {
-    // Relaxing warm ambient pad chords every 8 steps (Cadd9 -> Am7 -> Fmaj7 -> G6)
+  // MENU THEME: Gentle C-Major Lullaby & Woodland Harp (distinctly calm & welcoming)
+  private playMenuStep(step: number) {
     const padChords: Record<number, number[]> = {
-      0: [261.63, 329.63, 392.0, 587.33],
-      8: [220.0, 261.63, 329.63, 392.0],
-      16: [174.61, 220.0, 261.63, 329.63],
-      24: [196.0, 246.94, 293.66, 329.63],
+      0: [261.63, 329.63, 392.0, 587.33], // Cadd9
+      8: [220.0, 261.63, 329.63, 392.0],  // Am7
+      16: [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      24: [196.0, 246.94, 293.66, 329.63], // G6
     };
 
     const chord = padChords[step];
     if (chord) {
       for (const noteFreq of chord) {
-        this.playMusicNote(noteFreq, 3.4, 'sine', 0.075, undefined, 0.42);
+        this.playMusicNote(noteFreq, 3.4, 'sine', 0.072, undefined, 0.42);
       }
     }
 
-    // Soothing flowing woodland harp / kalimba melody (audible, warm, unhurried)
     const melody: Array<number | null> = [
       392.0, 587.33, 659.25, 783.99,
       659.25, 587.33, 523.25, null,
@@ -360,7 +501,6 @@ class SoundEffects {
       659.25, 587.33, 493.88, null,
     ];
 
-    // Warm root-fifth bass notes sitting nicely in standard speaker range (146–261 Hz)
     const bass: Array<number | null> = [
       130.81, null, null, null,
       196.0, null, null, null,
@@ -372,62 +512,328 @@ class SoundEffects {
       146.83, null, null, null,
     ];
 
-    const mel = melody[step % melody.length];
+    const mel = melody[step];
     if (mel) {
-      // Primary warm sine voice + subtle soft triangle body
-      this.playMusicNote(mel, 0.95, 'sine', 0.2, undefined, 0.028);
-      this.playMusicNote(mel, 0.45, 'triangle', 0.055, undefined, 0.02);
+      this.playMusicNote(mel, 0.95, 'sine', 0.19, undefined, 0.03);
+      this.playMusicNote(mel, 0.45, 'triangle', 0.05, undefined, 0.02);
     }
 
-    const bas = bass[step % bass.length];
+    const bas = bass[step];
     if (bas) {
-      this.playMusicNote(bas, 1.55, 'triangle', 0.145, undefined, 0.06);
+      this.playMusicNote(bas, 1.55, 'triangle', 0.14, undefined, 0.06);
     }
 
-    // Gentle peaceful woodland bird call on breath pauses
     if (step === 15 || step === 31) {
-      this.playMusicNote(1320, 0.12, 'sine', 0.055, 1760, 0.025);
+      this.playMusicNote(1320, 0.12, 'sine', 0.05, 1760, 0.025);
       window.setTimeout(() => {
-        if (!this.muted && this.musicMode === 'forest' && this.musicActive) {
-          this.playMusicNote(1480, 0.14, 'sine', 0.05, 1980, 0.025);
+        if (!this.muted && this.musicContext === 'menu' && this.musicMode === 'forest' && this.musicActive) {
+          this.playMusicNote(1480, 0.14, 'sine', 0.045, 1980, 0.025);
         }
       }, 145);
     }
   }
 
-  private playTimerStep(step: number) {
-    // Pleasant rhythmic marimba countdown groove (gentle, clear, non-harsh)
-    const pulseMelody: Array<number | null> = [
-      659.25, null, 783.99, null,
-      880.0, null, 783.99, null,
-      698.46, null, 783.99, null,
-      880.0, 987.77, 1046.5, null,
+  // EASY LEVEL: Bright G-Major Morning Meadow Marimba & Flute Bounce
+  private playEasyLevelStep(step: number) {
+    const chords: Record<number, number[]> = {
+      0: [196.0, 246.94, 293.66, 392.0], // G
+      8: [293.66, 369.99, 440.0],        // D
+      16: [164.81, 196.0, 246.94, 293.66], // Em7
+      24: [261.63, 329.63, 392.0],       // C
+    };
+    const chord = chords[step];
+    if (chord) {
+      for (const f of chord) {
+        this.playMusicNote(f, 2.2, 'sine', 0.06, undefined, 0.18);
+      }
+    }
+
+    // Playful skipping flute/marimba melody in G Major
+    const melody: Array<number | null> = [
+      392.0, 493.88, 587.33, null, 783.99, 659.25, 587.33, 493.88,
+      587.33, 659.25, 739.99, null, 880.0, 739.99, 659.25, 587.33,
+      659.25, 783.99, 987.77, null, 880.0, 783.99, 659.25, 587.33,
+      523.25, 659.25, 783.99, 659.25, 587.33, 493.88, 392.0, null,
     ];
-    const pulseBass: Array<number | null> = [
-      164.81, null, 196.0, null,
-      220.0, null, 196.0, null,
-      174.61, null, 196.0, null,
-      220.0, null, 246.94, 196.0,
+    const bass: Array<number | null> = [
+      196.0, null, 293.66, null, 196.0, null, 293.66, null,
+      146.83, null, 220.0, null, 146.83, null, 220.0, null,
+      164.81, null, 246.94, null, 164.81, null, 246.94, null,
+      130.81, null, 196.0, null, 146.83, null, 196.0, null,
     ];
 
-    const tickFreq = step % 2 === 0 ? 960 : 760;
+    const mel = melody[step];
+    if (mel) {
+      this.playMusicNote(mel, 0.36, 'triangle', 0.17, undefined, 0.015);
+      this.playMusicNote(mel * 2, 0.18, 'sine', 0.045, undefined, 0.012);
+    }
+    const bas = bass[step];
+    if (bas) {
+      this.playMusicNote(bas, 0.42, 'sine', 0.15, undefined, 0.02);
+    }
+
+    // Cheerful sunlit wood-shaker on light beats
+    if (step % 4 === 2) {
+      this.playNoise(0.035, 'highpass', 3600, 0.8, 0.045, 0, true);
+    }
+    // Morning bird chirps
+    if (step === 7 || step === 23) {
+      this.playMusicNote(1568, 0.09, 'sine', 0.055, 2093, 0.015);
+    }
+  }
+
+  // MEDIUM LEVEL: Flowing F-Major Emerald River Harp & Sparkling Droplets
+  private playMediumLevelStep(step: number) {
+    const chords: Record<number, number[]> = {
+      0: [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      8: [146.83, 174.61, 220.0, 261.63], // Dm7
+      16: [233.08, 293.66, 349.23, 440.0], // Bbmaj7
+      24: [196.0, 261.63, 349.23],        // C7sus4 feel
+    };
+    const chord = chords[step];
+    if (chord) {
+      for (const f of chord) {
+        this.playMusicNote(f, 2.3, 'sine', 0.065, undefined, 0.25);
+      }
+    }
+
+    // Smooth rippling river arpeggio melody
+    const melody: Array<number | null> = [
+      349.23, 440.0, 523.25, 659.25, 523.25, 440.0, 523.25, 698.46,
+      587.33, 523.25, 440.0, 349.23, 440.0, 523.25, 587.33, null,
+      466.16, 587.33, 698.46, 880.0, 783.99, 698.46, 587.33, 523.25,
+      587.33, 698.46, 783.99, 659.25, 523.25, 440.0, 392.0, null,
+    ];
+    const bass: Array<number | null> = [
+      174.61, null, null, 261.63, 174.61, null, 220.0, null,
+      146.83, null, null, 220.0, 146.83, null, 174.61, null,
+      116.54, null, null, 174.61, 116.54, null, 146.83, null,
+      130.81, null, null, 196.0, 130.81, null, 174.61, null,
+    ];
+
+    const mel = melody[step];
+    if (mel) {
+      this.playMusicNote(mel, 0.55, 'sine', 0.175, undefined, 0.025);
+      this.playMusicNote(mel * 1.5, 0.22, 'sine', 0.04, undefined, 0.02);
+    }
+    const bas = bass[step];
+    if (bas) {
+      this.playMusicNote(bas, 0.65, 'triangle', 0.145, undefined, 0.035);
+    }
+
+    // Water-droplet celesta sparkles
+    if (step % 8 === 3 || step % 8 === 6) {
+      const dropFreq = step % 16 === 3 ? 1396.91 : 1567.98;
+      this.playMusicNote(dropFreq, 0.14, 'sine', 0.055, dropFreq * 1.18, 0.01);
+    }
+  }
+
+  // HARD LEVEL: Mysterious A-Minor / Dorian Twilight Firefly Groove
+  private playHardLevelStep(step: number) {
+    const chords: Record<number, number[]> = {
+      0: [220.0, 261.63, 329.63, 392.0], // Am7
+      8: [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      16: [146.83, 174.61, 220.0, 261.63], // Dm7
+      24: [164.81, 196.0, 246.94, 329.63], // Em7
+    };
+    const chord = chords[step];
+    if (chord) {
+      for (const f of chord) {
+        this.playMusicNote(f, 2.0, 'sine', 0.068, undefined, 0.2);
+      }
+    }
+
+    const melody: Array<number | null> = [
+      440.0, 523.25, 659.25, 587.33, 659.25, 783.99, 659.25, null,
+      523.25, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25, null,
+      587.33, 698.46, 880.0, 783.99, 698.46, 659.25, 587.33, 523.25,
+      493.88, 659.25, 783.99, 659.25, 587.33, 493.88, 440.0, null,
+    ];
+    const bass: Array<number | null> = [
+      110.0, null, 164.81, null, 220.0, null, 164.81, null,
+      174.61, null, 130.81, null, 174.61, null, 164.81, null,
+      146.83, null, 220.0, null, 146.83, null, 174.61, null,
+      164.81, null, 246.94, null, 196.0, null, 164.81, null,
+    ];
+
+    const mel = melody[step];
+    if (mel) {
+      this.playMusicNote(mel, 0.38, 'triangle', 0.16, undefined, 0.014);
+      this.playMusicNote(mel, 0.6, 'sine', 0.09, undefined, 0.02);
+    }
+    const bas = bass[step];
+    if (bas) {
+      this.playMusicNote(bas, 0.42, 'triangle', 0.16, undefined, 0.02);
+    }
+
+    // Crisp twilight woodblock pulse & firefly chime
+    if (step % 4 === 1) {
+      this.playMusicNote(980, 0.045, 'sine', 0.055, 740, 0.005);
+    }
+    if (step === 15 || step === 31) {
+      this.playMusicNote(1760, 0.25, 'sine', 0.05, undefined, 0.015);
+    }
+  }
+
+  // EXTREME LEVEL: Driving E-Minor Thunderstorm Adventure & Percussion
+  private playExtremeLevelStep(step: number) {
+    const chords: Record<number, number[]> = {
+      0: [164.81, 246.94, 329.63], // Em power
+      8: [130.81, 196.0, 261.63],  // C
+      16: [220.0, 261.63, 329.63], // Am
+      24: [123.47, 185.0, 246.94], // B5
+    };
+    const chord = chords[step];
+    if (chord) {
+      for (const f of chord) {
+        this.playMusicNote(f, 1.5, 'triangle', 0.065, undefined, 0.06);
+      }
+    }
+
+    // Urgent storm chase melody
+    const melody: Array<number | null> = [
+      329.63, 493.88, 659.25, 587.33, 659.25, 783.99, 659.25, 587.33,
+      523.25, 659.25, 783.99, 659.25, 587.33, 523.25, 493.88, 440.0,
+      440.0, 523.25, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25,
+      493.88, 587.33, 739.99, 987.77, 739.99, 587.33, 493.88, 392.0,
+    ];
+    // Driving staccato eighth-pulse bass
+    const bassRoots = [82.41, 82.41, 130.81, 130.81, 110.0, 110.0, 123.47, 146.83];
+    const root = bassRoots[Math.floor(step / 4) % bassRoots.length];
+    const bassFreq = step % 2 === 0 ? root * 2 : root * 1.5;
+
+    const mel = melody[step];
+    if (mel) {
+      this.playMusicNote(mel, 0.26, 'sawtooth', 0.075, undefined, 0.01);
+      this.playMusicNote(mel, 0.28, 'triangle', 0.145, undefined, 0.012);
+    }
+
+    this.playMusicNote(bassFreq, 0.18, 'triangle', 0.17, undefined, 0.01);
+
+    // Storm snare / rain burst percussion
+    if (step % 4 === 2) {
+      this.playNoise(0.08, 'bandpass', 1800, 0.85, 0.095, 0, true);
+    } else {
+      this.playNoise(0.028, 'highpass', 4200, 0.7, 0.04, 0, true);
+    }
+    if (step === 0 || step === 16) {
+      this.playMusicNote(95, 0.16, 'sine', 0.19, 44, 0.005);
+    }
+  }
+
+  // IMPOSSIBLE LEVEL: Epic C#-Phrygian / Harmonic Minor Crystal Eclipse Boss Theme
+  private playImpossibleLevelStep(step: number) {
+    const chords: Record<number, number[]> = {
+      0: [138.59, 207.65, 277.18], // C#5
+      8: [146.83, 220.0, 293.66],  // D (Phrygian tension)
+      16: [138.59, 207.65, 277.18], // C#5
+      24: [103.83, 155.56, 207.65], // G#7 feel
+    };
+    const chord = chords[step];
+    if (chord) {
+      for (const f of chord) {
+        this.playMusicNote(f, 1.35, 'sawtooth', 0.04, undefined, 0.05);
+      }
+    }
+
+    // Relentless dramatic crystalline boss arpeggio
+    const melody: number[] = [
+      554.37, 659.25, 830.61, 1108.73, 880.0, 830.61, 698.46, 659.25,
+      587.33, 698.46, 880.0, 1174.66, 880.0, 830.61, 698.46, 587.33,
+      554.37, 830.61, 1108.73, 1318.51, 1108.73, 880.0, 830.61, 698.46,
+      622.25, 830.61, 987.77, 1244.51, 1108.73, 987.77, 830.61, 698.46,
+    ];
+    const bassSeq: number[] = [
+      138.59, 138.59, 207.65, 138.59, 146.83, 138.59, 207.65, 220.0,
+      146.83, 146.83, 220.0, 146.83, 138.59, 146.83, 220.0, 196.0,
+      138.59, 138.59, 207.65, 138.59, 164.81, 146.83, 138.59, 110.0,
+      103.83, 155.56, 207.65, 155.56, 123.47, 138.59, 155.56, 185.0,
+    ];
+
+    const mel = melody[step];
+    this.playMusicNote(mel, 0.21, 'triangle', 0.14, undefined, 0.008);
+    this.playMusicNote(mel * 1.5, 0.12, 'sine', 0.05, undefined, 0.006);
+
+    const bas = bassSeq[step];
+    this.playMusicNote(bas, 0.17, 'sawtooth', 0.085, undefined, 0.008);
+    this.playMusicNote(bas, 0.2, 'triangle', 0.14, undefined, 0.008);
+
+    // Metallic crystal clockwork & boss kick
+    if (step % 4 === 0) {
+      this.playMusicNote(110, 0.14, 'sine', 0.2, 42, 0.004);
+    }
+    if (step % 4 === 2) {
+      this.playNoise(0.065, 'highpass', 2400, 1.0, 0.095, 0, true);
+    }
+    if (step % 8 === 7) {
+      this.playMusicNote(2217.46, 0.18, 'sine', 0.06, undefined, 0.005);
+    }
+  }
+
+  private playTimerStep(step: number) {
+    const isIntense = this.musicContext === 'extreme' || this.musicContext === 'impossible';
+    const isMinor =
+      this.musicContext === 'hard' ||
+      this.musicContext === 'extreme' ||
+      this.musicContext === 'impossible';
+
+    const pulseMelody: Array<number | null> = isMinor
+      ? [
+          659.25, null, 783.99, null,
+          880.0, null, 783.99, null,
+          698.46, null, 783.99, null,
+          830.61, 987.77, 1108.73, null,
+        ]
+      : [
+          659.25, null, 783.99, null,
+          880.0, null, 783.99, null,
+          698.46, null, 783.99, null,
+          880.0, 987.77, 1046.5, null,
+        ];
+    const pulseBass: Array<number | null> = isMinor
+      ? [
+          164.81, null, 196.0, null,
+          220.0, null, 196.0, null,
+          174.61, null, 207.65, null,
+          220.0, null, 261.63, 196.0,
+        ]
+      : [
+          164.81, null, 196.0, null,
+          220.0, null, 196.0, null,
+          174.61, null, 196.0, null,
+          220.0, null, 246.94, 196.0,
+        ];
+
+    const tickFreq =
+      step % 2 === 0 ? (isIntense ? 1180 : 960) : isIntense ? 880 : 760;
     this.playMusicNote(
       tickFreq,
       0.06,
-      'sine',
-      this.timerUrgent ? 0.12 : 0.075,
+      isIntense ? 'triangle' : 'sine',
+      this.timerUrgent ? 0.13 : 0.08,
       tickFreq * 0.78,
       0.008
     );
 
     const mel = pulseMelody[step % pulseMelody.length];
     if (mel) {
-      this.playMusicNote(mel, 0.24, 'triangle', 0.14, undefined, 0.015);
+      this.playMusicNote(
+        mel,
+        0.22,
+        isIntense ? 'sawtooth' : 'triangle',
+        isIntense ? 0.08 : 0.14,
+        undefined,
+        0.015
+      );
     }
 
     const bas = pulseBass[step % pulseBass.length];
     if (bas) {
-      this.playMusicNote(bas, 0.28, 'triangle', 0.11, undefined, 0.02);
+      this.playMusicNote(bas, 0.26, 'triangle', 0.12, undefined, 0.02);
+    }
+
+    if (isIntense && step % 2 === 1) {
+      this.playNoise(0.03, 'highpass', 3800, 0.8, 0.045, 0, true);
     }
   }
 
@@ -465,20 +871,208 @@ class SoundEffects {
   }
 
   playButtonClick() {
-    this.playTone(520, 0.07, 'triangle', 0, 0.13, 680);
+    switch (this.activeLevel) {
+      case 'easy':
+        this.playTone(660, 0.075, 'sine', 0, 0.13, 880);
+        break;
+      case 'medium':
+        this.playTone(540, 0.08, 'sine', 0, 0.13, 920);
+        break;
+      case 'hard':
+        this.playTone(430, 0.07, 'triangle', 0, 0.14, 560);
+        break;
+      case 'extreme':
+        this.playTone(760, 0.06, 'triangle', 0, 0.14, 420);
+        break;
+      case 'impossible':
+        this.playTone(1046.5, 0.085, 'sine', 0, 0.13, 1396.9);
+        break;
+      default:
+        // Menu button click
+        this.playTone(520, 0.07, 'triangle', 0, 0.13, 680);
+        break;
+    }
+  }
+
+  playLevelStart(level: DifficultyLevel) {
+    switch (level) {
+      case 'easy':
+        // Bright morning G-major chime + happy bird chirp
+        this.playTone(392.0, 0.12, 'triangle', 0, 0.16);
+        this.playTone(493.88, 0.12, 'triangle', 0.09, 0.16);
+        this.playTone(587.33, 0.15, 'triangle', 0.18, 0.17);
+        this.playTone(783.99, 0.34, 'sine', 0.27, 0.2);
+        this.playTone(1568, 0.1, 'sine', 0.44, 0.09, 2093);
+        break;
+      case 'medium':
+        // Flowing F-major harp waterfall + bubbly splash
+        this.playTone(349.23, 0.14, 'sine', 0, 0.16);
+        this.playTone(440.0, 0.14, 'sine', 0.08, 0.16);
+        this.playTone(523.25, 0.16, 'sine', 0.16, 0.17);
+        this.playTone(698.46, 0.34, 'sine', 0.24, 0.19);
+        this.playTone(880.0, 0.12, 'sine', 0.36, 0.12, 1318);
+        break;
+      case 'hard':
+        // Mysterious twilight Am7 chime sweep
+        this.playTone(220.0, 0.16, 'triangle', 0, 0.16);
+        this.playTone(329.63, 0.16, 'triangle', 0.1, 0.16);
+        this.playTone(440.0, 0.18, 'sine', 0.2, 0.17);
+        this.playTone(659.25, 0.38, 'sine', 0.32, 0.18);
+        this.playTone(1318.5, 0.22, 'sine', 0.42, 0.09);
+        break;
+      case 'extreme':
+        // Dramatic storm thunder boom + crackling lightning zap
+        this.playTone(130, 0.38, 'sawtooth', 0, 0.18, 48);
+        this.playNoise(0.32, 'lowpass', 950, 0.9, 0.24, 0, false);
+        this.playTone(880, 0.08, 'square', 0.16, 0.12, 320);
+        this.playTone(659.25, 0.28, 'triangle', 0.24, 0.19, 987.77);
+        break;
+      case 'impossible':
+        // Deep crystal eclipse impact + shimmering dark harmonic arpeggio
+        this.playTone(110, 0.42, 'sawtooth', 0, 0.2, 46);
+        this.playTone(554.37, 0.14, 'triangle', 0.1, 0.16);
+        this.playTone(698.46, 0.14, 'triangle', 0.19, 0.16);
+        this.playTone(830.61, 0.16, 'triangle', 0.28, 0.17);
+        this.playTone(1108.73, 0.38, 'sine', 0.38, 0.2);
+        this.playTone(2217.46, 0.28, 'sine', 0.42, 0.09);
+        break;
+    }
+  }
+
+  playLevelAmbient(level: DifficultyLevel) {
+    switch (level) {
+      case 'easy':
+        // Cheerful twin morning songbird chirps
+        this.playTone(1480, 0.09, 'sine', 0, 0.08, 1980);
+        this.playTone(1680, 0.11, 'sine', 0.13, 0.085, 2240);
+        break;
+      case 'medium':
+        // Soft bubbling river stream droplet pops
+        this.playTone(620, 0.075, 'sine', 0, 0.09, 1080);
+        this.playTone(790, 0.085, 'sine', 0.14, 0.085, 1340);
+        break;
+      case 'hard':
+        // Subtle twilight bell shimmer
+        this.playTone(1174.66, 0.28, 'sine', 0, 0.075);
+        this.playTone(1567.98, 0.32, 'sine', 0.15, 0.065);
+        break;
+      case 'extreme':
+        // Distant storm rumble + quick rain burst
+        this.playNoise(0.45, 'lowpass', 480, 0.8, 0.16, 0, false);
+        this.playTone(92, 0.38, 'sine', 0.04, 0.12, 46);
+        break;
+      case 'impossible':
+        // Mystical crystal resonance shimmer
+        this.playTone(1661.22, 0.26, 'sine', 0, 0.08);
+        this.playTone(2217.46, 0.34, 'sine', 0.12, 0.07, 2489.02);
+        break;
+    }
+  }
+
+  playFootstep() {
+    const nowMs = Date.now();
+    if (nowMs - this.lastFootstepMs < 220) return;
+    this.lastFootstepMs = nowMs;
+
+    switch (this.activeLevel) {
+      case 'easy':
+        this.playNoise(0.05, 'bandpass', 2200, 1.0, 0.055);
+        break;
+      case 'medium':
+        this.playTone(280, 0.055, 'sine', 0, 0.07, 420);
+        break;
+      case 'hard':
+        this.playNoise(0.06, 'bandpass', 1450, 1.2, 0.07);
+        break;
+      case 'extreme':
+        this.playNoise(0.075, 'bandpass', 2500, 0.8, 0.085);
+        this.playTone(340, 0.05, 'sine', 0.01, 0.06, 560);
+        break;
+      case 'impossible':
+        this.playTone(1320, 0.06, 'sine', 0, 0.06, 1760);
+        break;
+      default:
+        this.playNoise(0.045, 'bandpass', 1800, 1.0, 0.05);
+        break;
+    }
   }
 
   playChestOpen() {
-    this.playTone(260, 0.12, 'triangle', 0, 0.15, 340);
-    this.playTone(440, 0.14, 'sine', 0.06, 0.15);
-    this.playTone(587.33, 0.18, 'sine', 0.13, 0.15);
+    switch (this.activeLevel) {
+      case 'easy':
+        this.playTone(392.0, 0.11, 'triangle', 0, 0.15, 493.88);
+        this.playTone(587.33, 0.14, 'sine', 0.06, 0.15);
+        this.playTone(783.99, 0.2, 'sine', 0.13, 0.16);
+        break;
+      case 'medium':
+        this.playTone(349.23, 0.12, 'sine', 0, 0.15, 440.0);
+        this.playTone(523.25, 0.15, 'sine', 0.06, 0.16);
+        this.playTone(698.46, 0.2, 'sine', 0.13, 0.17);
+        break;
+      case 'hard':
+        this.playTone(220.0, 0.12, 'triangle', 0, 0.16, 329.63);
+        this.playTone(440.0, 0.15, 'sine', 0.07, 0.15);
+        this.playTone(659.25, 0.22, 'sine', 0.14, 0.16);
+        break;
+      case 'extreme':
+        this.playTone(329.63, 0.1, 'sawtooth', 0, 0.09, 493.88);
+        this.playTone(493.88, 0.13, 'triangle', 0.05, 0.16);
+        this.playTone(659.25, 0.2, 'triangle', 0.12, 0.18, 987.77);
+        break;
+      case 'impossible':
+        this.playTone(554.37, 0.11, 'triangle', 0, 0.16);
+        this.playTone(830.61, 0.14, 'sine', 0.06, 0.16);
+        this.playTone(1108.73, 0.22, 'sine', 0.12, 0.17);
+        this.playTone(1661.22, 0.22, 'sine', 0.16, 0.09);
+        break;
+      default:
+        this.playTone(260, 0.12, 'triangle', 0, 0.15, 340);
+        this.playTone(440, 0.14, 'sine', 0.06, 0.15);
+        this.playTone(587.33, 0.18, 'sine', 0.13, 0.15);
+        break;
+    }
   }
 
   playCorrect() {
-    this.playTone(523.25, 0.13, 'triangle', 0, 0.19);
-    this.playTone(659.25, 0.13, 'triangle', 0.09, 0.19);
-    this.playTone(783.99, 0.15, 'triangle', 0.18, 0.19);
-    this.playTone(1046.5, 0.32, 'sine', 0.27, 0.22);
+    switch (this.activeLevel) {
+      case 'easy':
+        this.playTone(392.0, 0.12, 'triangle', 0, 0.18);
+        this.playTone(493.88, 0.12, 'triangle', 0.08, 0.18);
+        this.playTone(587.33, 0.14, 'triangle', 0.16, 0.19);
+        this.playTone(783.99, 0.32, 'sine', 0.24, 0.22);
+        break;
+      case 'medium':
+        this.playTone(349.23, 0.12, 'sine', 0, 0.19);
+        this.playTone(440.0, 0.12, 'sine', 0.08, 0.19);
+        this.playTone(523.25, 0.14, 'sine', 0.16, 0.19);
+        this.playTone(698.46, 0.32, 'triangle', 0.24, 0.21);
+        break;
+      case 'hard':
+        this.playTone(440.0, 0.12, 'triangle', 0, 0.19);
+        this.playTone(523.25, 0.12, 'triangle', 0.08, 0.19);
+        this.playTone(659.25, 0.14, 'triangle', 0.16, 0.2);
+        this.playTone(880.0, 0.34, 'sine', 0.24, 0.22);
+        break;
+      case 'extreme':
+        this.playTone(329.63, 0.11, 'triangle', 0, 0.2);
+        this.playTone(493.88, 0.11, 'triangle', 0.08, 0.2);
+        this.playTone(659.25, 0.14, 'sawtooth', 0.16, 0.11);
+        this.playTone(987.77, 0.34, 'triangle', 0.24, 0.22);
+        break;
+      case 'impossible':
+        this.playTone(554.37, 0.11, 'triangle', 0, 0.2);
+        this.playTone(698.46, 0.11, 'triangle', 0.08, 0.2);
+        this.playTone(830.61, 0.14, 'triangle', 0.16, 0.2);
+        this.playTone(1108.73, 0.36, 'sine', 0.24, 0.22);
+        this.playTone(1661.22, 0.28, 'sine', 0.28, 0.1);
+        break;
+      default:
+        this.playTone(523.25, 0.13, 'triangle', 0, 0.19);
+        this.playTone(659.25, 0.13, 'triangle', 0.09, 0.19);
+        this.playTone(783.99, 0.15, 'triangle', 0.18, 0.19);
+        this.playTone(1046.5, 0.32, 'sine', 0.27, 0.22);
+        break;
+    }
 
     const phrase =
       CORRECT_PRAISE_PHRASES[this.praiseIndex % CORRECT_PRAISE_PHRASES.length];
@@ -599,6 +1193,14 @@ class SoundEffects {
     playImpactCrack(0.13, 0.065, 0.44);
     playStartlePulse(0.13, 246.94, 155.56, 0.38, 0.5);
 
+    if (this.activeLevel === 'extreme') {
+      // Extra storm electric zap accent
+      this.playTone(1120, 0.16, 'sawtooth', 0.2, 0.09, 260);
+    } else if (this.activeLevel === 'impossible') {
+      // Extra crystal eclipse crackle clang
+      this.playTone(1568, 0.18, 'square', 0.18, 0.08, 466);
+    }
+
     this.speakPhrase('Coba lagi!', 460, 1.0, 0.98);
   }
 
@@ -629,7 +1231,6 @@ class SoundEffects {
     const now = ctx.currentTime;
     const growlDuration = veryHungry ? 0.82 : 0.62;
 
-    // Rumble oscillators: low digestive saw + warm mid triangle so it cuts through all speakers
     const rumbleOsc = ctx.createOscillator();
     const bodyOsc = ctx.createOscillator();
     const lfo = ctx.createOscillator();
@@ -652,7 +1253,6 @@ class SoundEffects {
     bodyOsc.frequency.linearRampToValueAtTime(138, now + growlDuration * 0.65);
     bodyOsc.frequency.exponentialRampToValueAtTime(86, now + growlDuration);
 
-    // Resonant sweeping formant filter gives the hollow "kruyuk" stomach resonance
     formantFilter.type = 'bandpass';
     formantFilter.Q.setValueAtTime(2.4, now);
     formantFilter.frequency.setValueAtTime(220, now);
@@ -660,7 +1260,6 @@ class SoundEffects {
     formantFilter.frequency.linearRampToValueAtTime(185, now + growlDuration * 0.72);
     formantFilter.frequency.linearRampToValueAtTime(260, now + growlDuration);
 
-    // Organic flutter LFO wobbling the filter resonance
     lfo.type = 'sine';
     lfo.frequency.setValueAtTime(veryHungry ? 17 : 14, now);
     lfoGain.gain.setValueAtTime(75, now);
@@ -692,7 +1291,6 @@ class SoundEffects {
     bodyOsc.stop(now + growlDuration + 0.03);
     lfo.stop(now + growlDuration + 0.03);
 
-    // Bubbly comic gurgle pops ("...yuk!") near the end of the growl
     this.playTone(155, 0.095, 'sine', growlDuration * 0.48, 0.16, 275);
     this.playTone(195, 0.11, 'sine', growlDuration * 0.68, 0.14, 125);
     if (veryHungry) {
@@ -814,15 +1412,64 @@ class SoundEffects {
     this.playTone(920, 0.08, 'triangle', 0.04, 0.12, 1180);
   }
 
-  playVictory() {
-    const notes = [
-      { f: 523.25, t: 0, d: 0.14 },
-      { f: 659.25, t: 0.12, d: 0.14 },
-      { f: 783.99, t: 0.24, d: 0.14 },
-      { f: 1046.5, t: 0.38, d: 0.35 },
-      { f: 783.99, t: 0.56, d: 0.14 },
-      { f: 1046.5, t: 0.72, d: 0.45 },
-    ];
+  playVictory(level?: DifficultyLevel) {
+    const targetLevel = level ?? this.activeLevel;
+    const notesByLevel: Record<
+      DifficultyLevel | 'default',
+      Array<{ f: number; t: number; d: number }>
+    > = {
+      easy: [
+        { f: 392.0, t: 0, d: 0.13 },
+        { f: 493.88, t: 0.11, d: 0.13 },
+        { f: 587.33, t: 0.22, d: 0.13 },
+        { f: 783.99, t: 0.35, d: 0.34 },
+        { f: 587.33, t: 0.54, d: 0.13 },
+        { f: 783.99, t: 0.68, d: 0.44 },
+      ],
+      medium: [
+        { f: 349.23, t: 0, d: 0.13 },
+        { f: 440.0, t: 0.11, d: 0.13 },
+        { f: 523.25, t: 0.22, d: 0.13 },
+        { f: 698.46, t: 0.35, d: 0.34 },
+        { f: 587.33, t: 0.54, d: 0.13 },
+        { f: 698.46, t: 0.68, d: 0.44 },
+      ],
+      hard: [
+        { f: 440.0, t: 0, d: 0.13 },
+        { f: 523.25, t: 0.11, d: 0.13 },
+        { f: 659.25, t: 0.22, d: 0.13 },
+        { f: 880.0, t: 0.35, d: 0.34 },
+        { f: 659.25, t: 0.54, d: 0.13 },
+        { f: 880.0, t: 0.68, d: 0.45 },
+      ],
+      extreme: [
+        { f: 329.63, t: 0, d: 0.12 },
+        { f: 493.88, t: 0.1, d: 0.12 },
+        { f: 659.25, t: 0.2, d: 0.13 },
+        { f: 987.77, t: 0.32, d: 0.32 },
+        { f: 783.99, t: 0.5, d: 0.13 },
+        { f: 1318.51, t: 0.64, d: 0.48 },
+      ],
+      impossible: [
+        { f: 554.37, t: 0, d: 0.12 },
+        { f: 698.46, t: 0.1, d: 0.12 },
+        { f: 830.61, t: 0.2, d: 0.12 },
+        { f: 1108.73, t: 0.31, d: 0.3 },
+        { f: 987.77, t: 0.48, d: 0.12 },
+        { f: 1318.51, t: 0.62, d: 0.24 },
+        { f: 1661.22, t: 0.78, d: 0.48 },
+      ],
+      default: [
+        { f: 523.25, t: 0, d: 0.14 },
+        { f: 659.25, t: 0.12, d: 0.14 },
+        { f: 783.99, t: 0.24, d: 0.14 },
+        { f: 1046.5, t: 0.38, d: 0.35 },
+        { f: 783.99, t: 0.56, d: 0.14 },
+        { f: 1046.5, t: 0.72, d: 0.45 },
+      ],
+    };
+
+    const notes = targetLevel ? notesByLevel[targetLevel] : notesByLevel.default;
     for (const n of notes) {
       this.playTone(n.f, n.d, 'triangle', n.t, 0.18);
     }

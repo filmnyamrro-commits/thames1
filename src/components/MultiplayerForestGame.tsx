@@ -36,6 +36,7 @@ import { DualProfileModal } from './DualProfileModal';
 import { BasketIllustration, FoodIllustration } from './FoodIllustrations';
 import { ForestFrog } from './ForestFrog';
 import { HollowTree } from './HollowTree';
+import { LevelParticles } from './LevelParticles';
 import { MusicalMushrooms } from './MusicalMushrooms';
 import { PauseModal } from './PauseModal';
 import { QuestionModal } from './QuestionModal';
@@ -179,13 +180,6 @@ interface MultiplayerPaneProps {
   globalPaused: boolean;
   bgFailed: boolean;
   onBgError: () => void;
-  ambientParticles: Array<{
-    id: number;
-    left: string;
-    top: string;
-    delay: string;
-    duration: string;
-  }>;
   finishedCount: number;
   onModalStateChange: (playerIndex: number, isOpen: boolean) => void;
   onFinish: (playerIndex: number, result: PlayerRunResult) => void;
@@ -200,7 +194,6 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   globalPaused,
   bgFailed,
   onBgError,
-  ambientParticles,
   finishedCount,
   onModalStateChange,
   onFinish,
@@ -587,6 +580,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
       setTapRipples((prev) => prev.filter((r) => r.id !== rippleId));
     }, 440);
 
+    soundFX.playFootstep();
     setFacingLeft(nextX < posRef.current.x);
     posRef.current = { x: nextX, y: nextY };
     setPos({ x: nextX, y: nextY });
@@ -849,42 +843,8 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
           className={`absolute inset-0 bg-gradient-to-b ${levelConfig.themeTint} pointer-events-none`}
         />
 
-        {/* Ambient Particles */}
-        <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
-          {ambientParticles.map((p) =>
-            level === 'hard' || level === 'extreme' || level === 'impossible' ? (
-              <span
-                key={p.id}
-                className={`absolute w-2 h-2 rounded-full ${
-                  level === 'impossible'
-                    ? p.id % 2 === 0
-                      ? 'bg-rose-400 shadow-[0_0_10px_#FB7185]'
-                      : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
-                    : level === 'extreme'
-                    ? p.id % 2 === 0
-                      ? 'bg-fuchsia-300 shadow-[0_0_10px_#E879F9]'
-                      : 'bg-amber-300 shadow-[0_0_10px_#F59E0B]'
-                    : 'bg-amber-300 shadow-[0_0_8px_#FCD34D]'
-                }`}
-                style={{
-                  left: p.left,
-                  top: p.top,
-                  animation: `fireflyGlow ${p.duration} ease-in-out ${p.delay} infinite`,
-                }}
-              />
-            ) : (
-              <span
-                key={p.id}
-                className="absolute w-2.5 h-1.5 rounded-full bg-lime-300/80 border border-emerald-800/30"
-                style={{
-                  left: p.left,
-                  top: '-5%',
-                  animation: `leafDrift ${Number.parseFloat(p.duration) + 3}s linear ${p.delay} infinite`,
-                }}
-              />
-            )
-          )}
-        </div>
+        {/* Ambient Particles per Difficulty Level */}
+        <LevelParticles level={level} compact={true} />
 
         {/* Props & Chests */}
         <div
@@ -1129,21 +1089,6 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
     };
   }, []);
 
-  const ambientParticles = useMemo(
-    () =>
-      Array.from(
-        { length: level === 'impossible' ? 12 : level === 'extreme' ? 10 : level === 'hard' ? 8 : 5 },
-        (_, i) => ({
-          id: i,
-          left: `${10 + ((i * 15) % 82)}%`,
-          top: `${12 + ((i * 19) % 72)}%`,
-          delay: `${(i * 0.65).toFixed(2)}s`,
-          duration: `${4 + (i % 3) * 1.4}s`,
-        })
-      ),
-    [level]
-  );
-
   // Sync music mode when any player has an open question modal
   useEffect(() => {
     const anyModalOpen = Object.values(openModalMap).some(Boolean);
@@ -1153,6 +1098,19 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
       soundFX.setMusicMode('forest');
     };
   }, [openModalMap, globalPaused]);
+
+  // Periodic level-specific ambient atmosphere sound effect for multiplayer exploration
+  useEffect(() => {
+    const anyModalOpen = Object.values(openModalMap).some(Boolean);
+    if (globalPaused || anyModalOpen || finishedCount >= playerCount) return;
+
+    const ambientIntervalMs =
+      level === 'impossible' ? 8500 : level === 'extreme' ? 9000 : 10500;
+    const ambientId = window.setInterval(() => {
+      soundFX.playLevelAmbient(level);
+    }, ambientIntervalMs);
+    return () => window.clearInterval(ambientId);
+  }, [level, globalPaused, openModalMap, finishedCount, playerCount]);
 
   const handleModalStateChange = useCallback((idx: number, isOpen: boolean) => {
     setOpenModalMap((prev) => {
@@ -1294,7 +1252,6 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
             globalPaused={globalPaused}
             bgFailed={bgFailed}
             onBgError={() => setBgFailed(true)}
-            ambientParticles={ambientParticles}
             finishedCount={finishedCount}
             onModalStateChange={handleModalStateChange}
             onFinish={handlePlayerFinish}

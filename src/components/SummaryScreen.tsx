@@ -71,9 +71,9 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
     if (fainted || isLowFood) {
       soundFX.playDisappointed();
     } else {
-      soundFX.playVictory();
+      soundFX.playVictory(level);
     }
-  }, [fainted, isLowFood]);
+  }, [fainted, isLowFood, level]);
 
   const fruitCounts = collectedFoods.reduce<Record<string, number>>((acc, food) => {
     acc[food] = (acc[food] || 0) + 1;

@@ -240,10 +240,7 @@ export const LevelSelect: React.FC<LevelSelectProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      soundFX.playButtonClick();
-                      onSelectLevel(cfg.id);
-                    }}
+                    onClick={() => onSelectLevel(cfg.id)}
                     className={`w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl font-display text-lg font-bold border-b-4 shadow-md cursor-pointer transition-all duration-150 active:translate-y-0.5 whitespace-nowrap ${buttonStyles}`}
                   >
                     <Play className="w-5 h-5 fill-current" />
