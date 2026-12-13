@@ -1022,6 +1022,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
         {/* Contained Wise Squirrel Tutor Overlay on 3 Consecutive Wrong Answers */}
         {showSquirrelTutor && !done && (
           <SquirrelTutorModal
+            level={level}
             contained={true}
             playerLabel={`${profile.name} (${control.positionLabel})`}
             keyboardScheme={scheme}

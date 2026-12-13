@@ -220,12 +220,18 @@ class SoundEffects {
     try {
       const voices = window.speechSynthesis.getVoices();
       if (!voices || voices.length === 0) return null;
-      return (
-        voices.find((v) => v.lang.toLowerCase().startsWith('id')) ||
-        voices.find((v) => v.name.toLowerCase().includes('indonesia')) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('ms')) ||
-        null
+      const indoVoices = voices.filter(
+        (v) =>
+          v.lang.toLowerCase().startsWith('id') ||
+          v.name.toLowerCase().includes('indonesia')
       );
+      if (indoVoices.length > 0) {
+        return (
+          indoVoices.find((v) => /natural|google|gadis|ardi/i.test(v.name)) ||
+          indoVoices[0]
+        );
+      }
+      return voices.find((v) => v.lang.toLowerCase().startsWith('ms')) || null;
     } catch {
       return null;
     }
@@ -1486,15 +1492,58 @@ class SoundEffects {
   }
 
   playSquirrelChatter() {
-    // Cute bouncy squirrel "cuit-cuit-cit!" chatter + cheerful chime
-    this.playTone(980, 0.065, 'sine', 0, 0.16, 1520);
-    this.playTone(1180, 0.065, 'sine', 0.08, 0.16, 1760);
-    this.playTone(1060, 0.075, 'sine', 0.16, 0.15, 1640);
-    this.playTone(783.99, 0.14, 'triangle', 0.25, 0.15, 1046.5);
+    const ctx = this.getContext(false);
+    if (!ctx) return;
+    const out = this.ensureMasterOutput(ctx);
+    const now = ctx.currentTime;
+
+    // Warm low-pass filter so the squirrel greeting sounds mellow and comforting
+    const warmFilter = ctx.createBiquadFilter();
+    warmFilter.type = 'lowpass';
+    warmFilter.frequency.setValueAtTime(1350, now);
+    warmFilter.Q.setValueAtTime(0.6, now);
+    warmFilter.connect(out);
+
+    const scheduleSoftTone = (
+      startFreq: number,
+      endFreq: number,
+      startOffset: number,
+      duration: number,
+      volume: number,
+      type: OscillatorType = 'sine'
+    ) => {
+      const t0 = now + startOffset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(startFreq, t0);
+      if (endFreq !== startFreq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(endFreq, 40), t0 + duration);
+      }
+
+      // Smooth 28ms fade-in prevents any sharp click or ear fatigue
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + 0.028);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+      osc.connect(gain);
+      gain.connect(warmFilter);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.03);
+    };
+
+    // Soft wooden-flute squirrel greeting + gentle kalimba welcome chord (G major)
+    scheduleSoftTone(440.0, 523.25, 0.0, 0.16, 0.11, 'sine');
+    scheduleSoftTone(523.25, 587.33, 0.14, 0.18, 0.11, 'sine');
+    scheduleSoftTone(392.0, 392.0, 0.28, 0.38, 0.08, 'triangle');
+    scheduleSoftTone(493.88, 493.88, 0.31, 0.38, 0.075, 'sine');
+    scheduleSoftTone(587.33, 587.33, 0.34, 0.42, 0.08, 'sine');
   }
 
   speakTutorExplanation(text: string) {
-    this.speakPhrase(text, 80, 1.14, 0.98, 12000);
+    // Natural warm pitch and unhurried pacing for comfortable listening
+    this.speakPhrase(text, 80, 0.98, 0.94, 15000);
   }
 }
 

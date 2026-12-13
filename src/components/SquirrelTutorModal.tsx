@@ -1,18 +1,22 @@
 import React, { useEffect } from 'react';
-import { ArrowRight, BookOpenCheck, Sparkles, Volume2 } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, Layers, ShieldAlert, Sparkles, Volume2 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { KeyboardScheme } from '../types/game';
+import { DifficultyLevel, KeyboardScheme } from '../types/game';
 import { soundFX } from '../utils/sound';
 
 interface SquirrelTutorModalProps {
+  level?: DifficultyLevel;
   contained?: boolean;
   playerLabel?: string;
   keyboardScheme?: KeyboardScheme | null;
   onClose: () => void;
 }
 
-const TUTOR_VOICE_TEXT =
+const BASIC_TUTOR_VOICE_TEXT =
   'Hai petualang! Ingat ya: Kalimat transitif butuh objek yang dikenai tindakan, dan bisa diubah menjadi kalimat pasif dengan awalan di. Contohnya, Ibu memasak nasi. Sedangkan kalimat intransitif tidak butuh objek, biasanya hanya diikuti keterangan tempat atau waktu, seperti Adik tidur di kamar.';
+
+const ADVANCED_TUTOR_VOICE_TEXT =
+  'Hai penjelajah hebat! Untuk level lanjutan, ingat pola S P O Pelengkap dan Keterangan. Subjek adalah pelaku, Predikat adalah kata kerja, dan Objek adalah sasaran langsung tanpa kata depan yang bisa dipasifkan dengan awalan di. Hati-hati dengan Pelengkap setelah imbuhan ber atau ke-an, karena tidak bisa dipasifkan. Keterangan menjelaskan tempat, waktu, cara, atau alat. Waspadai juga kata berimbuhan me yang tetap intransitif seperti menguning, mendidih, dan meluap!';
 
 const SquirrelIllustration: React.FC<{ className?: string }> = ({
   className = 'w-24 h-24',
@@ -124,11 +128,22 @@ const SquirrelIllustration: React.FC<{ className?: string }> = ({
 );
 
 export const SquirrelTutorModal: React.FC<SquirrelTutorModalProps> = ({
+  level = 'easy',
   contained = false,
   playerLabel,
   keyboardScheme = null,
   onClose,
 }) => {
+  const isAdvancedLevel =
+    level === 'hard' || level === 'extreme' || level === 'impossible';
+
+  const levelBadgeText =
+    level === 'impossible'
+      ? 'Level Mustahil'
+      : level === 'extreme'
+      ? 'Level Ekstrem'
+      : 'Level Sulit';
+
   useEffect(() => {
     soundFX.playSquirrelChatter();
     return () => {
@@ -183,7 +198,11 @@ export const SquirrelTutorModal: React.FC<SquirrelTutorModalProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
         className={`w-full ${
-          contained ? 'max-w-lg p-3 sm:p-4' : 'max-w-2xl p-4 sm:p-6'
+          contained
+            ? 'max-w-xl p-3 sm:p-4'
+            : isAdvancedLevel
+            ? 'max-w-3xl p-4 sm:p-6'
+            : 'max-w-2xl p-4 sm:p-6'
         } max-h-full overflow-y-auto rounded-3xl bg-amber-50 border-4 border-amber-900 shadow-2xl text-stone-900`}
       >
         {/* Header with Cute Wise Squirrel */}
@@ -197,7 +216,13 @@ export const SquirrelTutorModal: React.FC<SquirrelTutorModalProps> = ({
           <div className="text-center sm:text-left flex-1 min-w-0">
             <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-800 mb-0.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              <span>{playerLabel ? `Bantuan Tupai · ${playerLabel}` : 'Tupai Hutan Bijak'}</span>
+              <span>
+                {playerLabel
+                  ? `Bantuan Tupai · ${playerLabel}`
+                  : isAdvancedLevel
+                  ? `Tupai Guru Senior · ${levelBadgeText}`
+                  : 'Tupai Hutan Bijak'}
+              </span>
             </p>
             <h2
               id="squirrel-tutor-title"
@@ -205,19 +230,23 @@ export const SquirrelTutorModal: React.FC<SquirrelTutorModalProps> = ({
                 contained ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
               } font-bold text-amber-950 leading-tight`}
             >
-              Yuk Ingat Lagi: Transitif vs Intransitif!
+              {isAdvancedLevel
+                ? 'Bedah Lengkap: Transitif, Intransitif & Pola SPOK!'
+                : 'Yuk Ingat Lagi: Transitif vs Intransitif!'}
             </h2>
             <p className={`${contained ? 'text-xs sm:text-sm' : 'text-sm'} text-stone-700 mt-1`}>
-              Kamu salah 3 kali berturut-turut. Jangan menyerah ya, ini cara cepat membedakannya:
+              {isAdvancedLevel
+                ? 'Kamu salah 3 kali berturut-turut di level tantangan tinggi. Yuk pahami pola SPOK, pelengkap, dan jebakan imbuhan agar tidak tertipu!'
+                : 'Kamu salah 3 kali berturut-turut. Jangan menyerah ya, ini cara cepat membedakannya:'}
             </p>
           </div>
         </div>
 
-        {/* Comparison Cards */}
+        {/* Comparison Cards: Transitif vs Intransitif */}
         <div
           className={`grid grid-cols-1 ${
             contained ? 'gap-2.5' : 'sm:grid-cols-2 gap-3.5'
-          } mb-4`}
+          } ${isAdvancedLevel ? 'mb-3' : 'mb-4'}`}
         >
           {/* Transitif Card */}
           <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-700/60 p-3 sm:p-3.5 shadow-sm">
@@ -276,13 +305,102 @@ export const SquirrelTutorModal: React.FC<SquirrelTutorModalProps> = ({
           </div>
         </div>
 
+        {/* Detailed SPOK + Advanced Traps Section for Hard, Extreme, and Impossible */}
+        {isAdvancedLevel && (
+          <div className="space-y-3 mb-4">
+            {/* Bedah Pola SPOK + Pelengkap */}
+            <div className="rounded-2xl bg-white/95 border-2 border-amber-900/35 p-3 sm:p-4 shadow-sm">
+              <div className="flex items-center gap-2 mb-2">
+                <Layers className="w-4 h-4 text-amber-800 shrink-0" />
+                <h3 className="font-display text-sm sm:text-base font-bold text-amber-950">
+                  Bedah Pola Kalimat: S - P - O - Pel - K (SPOK)
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-stone-700 leading-snug">
+                <div className="rounded-xl bg-amber-50/90 border border-amber-200 p-2">
+                  <strong className="text-amber-950">S (Subjek) & P (Predikat):</strong>{' '}
+                  <strong>S</strong> adalah pelaku/pokok (<em>Ibu, Kucing, Penjelajah</em>);{' '}
+                  <strong>P</strong> adalah kata kerja tindakan atau keadaan.
+                </div>
+                <div className="rounded-xl bg-emerald-50/90 border border-emerald-200 p-2">
+                  <strong className="text-emerald-950">O (Objek):</strong>{' '}
+                  Sasaran langsung berupa kata benda <strong>tanpa kata depan</strong>, bisa pindah ke depan saat dipasifkan (<em>di-</em>).
+                </div>
+                <div className="rounded-xl bg-rose-50/90 border border-rose-200 p-2">
+                  <strong className="text-rose-950">Pel (Pelengkap):</strong>{' '}
+                  Mirip objek, tetapi <strong>TIDAK bisa dipasifkan</strong>! Muncul setelah imbuhan{' '}
+                  <em>ber-</em> / <em>ke-an</em> (<em>bermain gitar, kehilangan jejak</em>) atau setelah Objek pada kata kerja <em>-kan/-i</em>.
+                </div>
+                <div className="rounded-xl bg-sky-50/90 border border-sky-200 p-2">
+                  <strong className="text-sky-950">K (Keterangan):</strong>{' '}
+                  Menjelaskan tempat (<em>di dapur</em>), waktu (<em>tadi pagi</em>), cara (<em>dengan teliti</em>), atau alat (<em>dengan gergaji</em>). Posisinya fleksibel (bisa di depan: <em>K-S-P-O</em>).
+                </div>
+              </div>
+
+              <div className="mt-2.5 rounded-xl bg-amber-100/75 border border-amber-300 px-2.5 py-2 text-xs text-amber-950 space-y-1">
+                <p>
+                  <strong>Contoh SPOKK:</strong> <em>Ibu (S)</em> + <em>memotong (P)</em> +{' '}
+                  <em>sayur (O)</em> + <em>di dapur (K. tempat)</em> + <em>dengan rapi (K. cara)</em>.
+                </p>
+                <p>
+                  <strong>Contoh Dwitransitif (-kan/-i):</strong> <em>Ayah (S)</em> +{' '}
+                  <em>membelikan (P)</em> + <em>adik (O)</em> + <em>sepeda baru (Pel)</em> →{' '}
+                  Pasif: <em><strong>Adik</strong> dibelikan sepeda baru oleh ayah.</em>
+                </p>
+              </div>
+            </div>
+
+            {/* Level-specific Grammar Traps */}
+            <div className="rounded-2xl bg-purple-50/90 border-2 border-purple-700/45 p-3 sm:p-4 shadow-sm">
+              <div className="flex items-center gap-2 mb-1.5">
+                <ShieldAlert className="w-4 h-4 text-purple-800 shrink-0" />
+                <h3 className="font-display text-sm sm:text-base font-bold text-purple-950">
+                  Jebakan Penting di {levelBadgeText}
+                </h3>
+              </div>
+              <ul className="text-xs text-stone-800 space-y-1.5 leading-snug">
+                <li>
+                  • <strong>Uji Pasif &ldquo;di-&rdquo; &amp; Imbuhan ber-/ke-an/ter-:</strong>{' '}
+                  Kata kerja berawalan <em>ber-</em> (<em>bernyanyi, bertopi, bermain</em>) dan <em>ke-an</em> (<em>kehujanan, kehilangan</em>) bersifat <strong>intransitif</strong>, sehingga kata benda sesudahnya adalah <strong>Pelengkap</strong>, bukan Objek!
+                </li>
+                <li>
+                  • <strong>Kata Dasar Sama, Imbuhan Beda:</strong>{' '}
+                  <em>berbicara</em> / <em>bernyanyi</em> = intransitif, sedangkan <em>membicarakan</em> / <em>menyanyikan lagu</em> = transitif.
+                </li>
+                {(level === 'extreme' || level === 'impossible') && (
+                  <li>
+                    • <strong>Kalimat Transitif Tanpa Objek = Salah:</strong>{' '}
+                    Predikat seperti <em>meletakkan</em> wajib langsung diikuti benda (bukan langsung <em>&ldquo;meletakkan di atas meja&rdquo;</em>).
+                  </li>
+                )}
+                {level === 'impossible' && (
+                  <>
+                    <li>
+                      • <strong>Jebakan Imbuhan me- Intransitif:</strong>{' '}
+                      Tidak semua kata berawalan <em>me-</em> butuh objek! Kata proses/keadaan seperti{' '}
+                      <strong>menguning, mendidih, meluap, membatu</strong> tetap bersifat <strong>intransitif</strong>.
+                    </li>
+                    <li>
+                      • <strong>Inversi, Pasif ter-, &amp; Kata Depan:</strong>{' '}
+                      Pada inversi <em>&ldquo;Diambil petugas kotak itu&rdquo;</em>, objek aktifnya adalah <em>kotak itu</em>. Verba transitif seperti <em>mendiskusikan</em> harus langsung diikuti objek tanpa kata depan <em>tentang/mengenai</em>.
+                    </li>
+                  </>
+                )}
+              </ul>
+            </div>
+          </div>
+        )}
+
         {/* Footer Actions */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
           <button
             type="button"
             onClick={() => {
               soundFX.playButtonClick();
-              soundFX.speakTutorExplanation(TUTOR_VOICE_TEXT);
+              soundFX.speakTutorExplanation(
+                isAdvancedLevel ? ADVANCED_TUTOR_VOICE_TEXT : BASIC_TUTOR_VOICE_TEXT
+              );
             }}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-amber-100 text-amber-950 font-bold text-xs sm:text-sm border-2 border-amber-900/35 shadow-sm cursor-pointer transition-transform active:scale-95"
           >

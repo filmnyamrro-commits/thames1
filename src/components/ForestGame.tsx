@@ -988,6 +988,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
       {/* Wise Squirrel Tutor Modal on 3 Consecutive Wrong Answers */}
       {showSquirrelTutor && (
         <SquirrelTutorModal
+          level={level}
           onClose={() => {
             setShowSquirrelTutor(false);
             const pending = pendingTutorCompletionRef.current;
