@@ -1545,6 +1545,12 @@ class SoundEffects {
     // Natural warm pitch and unhurried pacing for comfortable listening
     this.speakPhrase(text, 80, 0.98, 0.94, 15000);
   }
+
+  playMischiefWarning() {
+    // Playful "uh-oh / eits!" double-boop for poking a friend's screen
+    this.playTone(587.33, 0.08, 'triangle', 0, 0.16, 440);
+    this.playTone(440.0, 0.14, 'sine', 0.09, 0.17, 349.23);
+  }
 }
 
 export const soundFX = new SoundEffects();

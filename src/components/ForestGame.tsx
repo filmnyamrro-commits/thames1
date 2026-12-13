@@ -11,7 +11,7 @@ import { AvatarIllustration } from './AvatarIllustrations';
 import { BasketIllustration, FoodIllustration } from './FoodIllustrations';
 import { BerryBushes } from './BerryBushes';
 import { ConfirmExitMenuModal } from './ConfirmExitMenuModal';
-import { ForestFrog } from './ForestFrog';
+import { ForestFrog, getAnimalsForLevel } from './ForestFrog';
 import { HollowTree } from './HollowTree';
 import { LevelParticles } from './LevelParticles';
 import { MusicalMushrooms } from './MusicalMushrooms';
@@ -818,10 +818,11 @@ export const ForestGame: React.FC<ForestGameProps> = ({
             />
           ))}
           {/* Interactive Musical Background Mushrooms */}
-          <MusicalMushrooms />
+          <MusicalMushrooms level={level} />
 
           {/* Interactive Berry Bushes */}
           <BerryBushes
+            level={level}
             disabled={
               modalChestIndex !== null ||
               activeChestIndex !== null ||
@@ -846,6 +847,7 @@ export const ForestGame: React.FC<ForestGameProps> = ({
             >
               <TreasureChest
                 index={chest.index}
+                level={level}
                 status={chest.status}
                 food={chest.food}
                 earnedCount={chest.earnedCount}
@@ -860,20 +862,37 @@ export const ForestGame: React.FC<ForestGameProps> = ({
             className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
             style={{ left: '68%', top: '61%' }}
           >
-            <HollowTree />
+            <HollowTree level={level} />
           </div>
 
-          {/* Hopping Forest Frog */}
-          <ForestFrog
-            paused={
-              modalChestIndex !== null ||
-              isPaused ||
-              showConfirmExit ||
-              isCelebrating ||
-              isSadResult ||
-              isFainted
-            }
-          />
+          {/* Hopping Forest Animals */}
+          {getAnimalsForLevel(level).map((animal, idx) => {
+            const spawns = [
+              { x: 35, y: 76, hop: 1250 },
+              { x: 65, y: 75, hop: 1480 },
+              { x: 49, y: 57, hop: 1720 },
+            ];
+            const spot = spawns[idx % spawns.length];
+            return (
+              <ForestFrog
+                key={`${level}-${animal}-${idx}`}
+                animal={animal}
+                initialX={spot.x}
+                initialY={spot.y}
+                hopIntervalMs={spot.hop}
+                instanceId={`solo-${level}-${idx}`}
+                paused={
+                  modalChestIndex !== null ||
+                  isPaused ||
+                  showConfirmExit ||
+                  showSquirrelTutor ||
+                  isCelebrating ||
+                  isSadResult ||
+                  isFainted
+                }
+              />
+            );
+          })}
 
           {/* Walking Adventurer Character */}
           <AdventurerSprite

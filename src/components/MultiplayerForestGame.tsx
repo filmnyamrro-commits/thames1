@@ -34,7 +34,7 @@ import { BerryBushes } from './BerryBushes';
 import { ConfirmExitMenuModal } from './ConfirmExitMenuModal';
 import { DualProfileModal } from './DualProfileModal';
 import { BasketIllustration, FoodIllustration } from './FoodIllustrations';
-import { ForestFrog } from './ForestFrog';
+import { ALL_FOREST_ANIMALS, ForestFrog } from './ForestFrog';
 import { HollowTree } from './HollowTree';
 import { LevelParticles } from './LevelParticles';
 import { MusicalMushrooms } from './MusicalMushrooms';
@@ -172,6 +172,11 @@ function getKonamiSequenceForScheme(scheme: KeyboardScheme | null): string[] | n
   return null;
 }
 
+interface MischiefAlertState {
+  seq: number;
+  targetName: string;
+}
+
 interface MultiplayerPaneProps {
   playerIndex: number;
   playerCount: MultiplayerPlayerCount;
@@ -182,6 +187,8 @@ interface MultiplayerPaneProps {
   bgFailed: boolean;
   onBgError: () => void;
   finishedCount: number;
+  mischiefAlert?: MischiefAlertState | null;
+  onLastPlayerMischief?: (targetPlayerName: string) => void;
   onModalStateChange: (playerIndex: number, isOpen: boolean) => void;
   onFinish: (playerIndex: number, result: PlayerRunResult) => void;
 }
@@ -196,6 +203,8 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   bgFailed,
   onBgError,
   finishedCount,
+  mischiefAlert = null,
+  onLastPlayerMischief,
   onModalStateChange,
   onFinish,
 }) => {
@@ -230,6 +239,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
   const basketRef = useRef<HTMLDivElement | null>(null);
   const lastTapMapRef = useRef<Record<string, number>>({});
+  const blockedMouseClickRef = useRef<number>(0);
   const foodsRef = useRef<FoodType[]>([]);
   const cheatedRef = useRef(false);
   const pressedKeysRef = useRef<Set<string>>(new Set());
@@ -814,6 +824,37 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
     <section
       ref={paneRef}
       aria-label={`Arena ${profile.name} (${control.shortControlLabel})`}
+      onPointerDownCapture={(e) => {
+        if (globalPaused || !onLastPlayerMischief) return;
+        if (e.pointerType === 'mouse') {
+          blockedMouseClickRef.current = Date.now();
+          e.stopPropagation();
+          e.preventDefault();
+          onLastPlayerMischief(profile.name);
+        }
+      }}
+      onPointerUpCapture={(e) => {
+        if (globalPaused || !onLastPlayerMischief) return;
+        if (e.pointerType === 'mouse') {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }}
+      onClickCapture={(e) => {
+        if (globalPaused || !onLastPlayerMischief) return;
+        const nativePtrType = (e.nativeEvent as { pointerType?: string }).pointerType;
+        if (
+          nativePtrType === 'mouse' ||
+          (e.detail > 0 && Date.now() - blockedMouseClickRef.current < 800)
+        ) {
+          e.stopPropagation();
+          e.preventDefault();
+          if (Date.now() - blockedMouseClickRef.current >= 800) {
+            blockedMouseClickRef.current = Date.now();
+            onLastPlayerMischief(profile.name);
+          }
+        }
+      }}
       className="relative flex flex-col h-full min-h-0 overflow-hidden bg-emerald-950"
     >
       {/* Player Mini HUD */}
@@ -918,8 +959,9 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
               style={{ left: `${r.xPercent}%`, top: `${r.yPercent}%` }}
             />
           ))}
-          <MusicalMushrooms compact={true} />
+          <MusicalMushrooms level={level} compact={true} />
           <BerryBushes
+            level={level}
             compact={true}
             disabled={
               modalChestIdx !== null ||
@@ -944,6 +986,7 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
             >
               <TreasureChest
                 index={chest.index}
+                level={level}
                 status={chest.status}
                 food={chest.food}
                 earnedCount={chest.earnedCount}
@@ -963,10 +1006,30 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
             className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
             style={{ left: '68%', top: '61%' }}
           >
-            <HollowTree />
+            <HollowTree level={level} />
           </div>
 
-          <ForestFrog paused={globalPaused || modalChestIdx !== null || isFainted} />
+          {(() => {
+            const levelAnimalOffset: Record<DifficultyLevel, number> = {
+              easy: 0,
+              medium: 2,
+              hard: 1,
+              extreme: 3,
+              impossible: 4,
+            };
+            const paneAnimal =
+              ALL_FOREST_ANIMALS[
+                (playerIndex + levelAnimalOffset[level]) % ALL_FOREST_ANIMALS.length
+              ];
+            return (
+              <ForestFrog
+                key={`${level}-${playerIndex}-${paneAnimal}`}
+                animal={paneAnimal}
+                instanceId={`mp-${playerIndex}-${level}`}
+                paused={globalPaused || showSquirrelTutor || modalChestIdx !== null || isFainted}
+              />
+            );
+          })()}
 
           <AdventurerSprite
             xPercent={pos.x}
@@ -1072,6 +1135,31 @@ const MultiplayerPane: React.FC<MultiplayerPaneProps> = ({
             </div>
           </div>
         )}
+
+        {/* Playful Warning Overlay in Last Player's Pane When Poking Friend's Screen */}
+        <AnimatePresence>
+          {mischiefAlert && (
+            <motion.div
+              key={mischiefAlert.seq}
+              initial={{ opacity: 0, scale: 0.72, y: -12 }}
+              animate={{ opacity: 1, scale: 1, y: 0, rotate: [0, -2, 2, -1, 0] }}
+              exit={{ opacity: 0, scale: 0.85, y: -10 }}
+              transition={{ duration: 0.3, ease: 'easeOut' }}
+              role="status"
+              aria-live="polite"
+              className="pointer-events-none absolute inset-x-3 top-4 z-[55] flex justify-center"
+            >
+              <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-amber-100/95 border-4 border-rose-600 shadow-[0_10px_24px_rgba(0,0,0,0.45)] text-center max-w-[92%]">
+                <p className="font-display text-lg sm:text-2xl font-extrabold text-rose-700 leading-tight drop-shadow-xs">
+                  Eits! Jangan ya!
+                </p>
+                <p className="mt-0.5 text-[11px] sm:text-xs font-bold text-amber-950">
+                  Jangan pencet layar {mischiefAlert.targetName} — main di bagianmu sendiri!
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Flying Food Animations */}
@@ -1154,16 +1242,36 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
   const [bgFailed, setBgFailed] = useState(false);
   const [openModalMap, setOpenModalMap] = useState<Record<number, boolean>>({});
   const [finishedCount, setFinishedCount] = useState(0);
+  const [mischiefAlert, setMischiefAlert] = useState<MischiefAlertState | null>(null);
 
   const resultsRef = useRef<Array<PlayerRunResult | null>>([null, null, null, null]);
   const completionTriggeredRef = useRef(false);
   const finishTimerRef = useRef<number | null>(null);
+  const mischiefTimerRef = useRef<number | null>(null);
+  const mischiefSeqRef = useRef(0);
 
   const globalPaused = isPaused || showConfirmExit || showDualAvatarModal;
+
+  const triggerLastPlayerMischief = useCallback((targetPlayerName: string) => {
+    soundFX.playMischiefWarning();
+    mischiefSeqRef.current += 1;
+    setMischiefAlert({
+      seq: mischiefSeqRef.current,
+      targetName: targetPlayerName,
+    });
+    if (mischiefTimerRef.current) {
+      window.clearTimeout(mischiefTimerRef.current);
+    }
+    mischiefTimerRef.current = window.setTimeout(() => {
+      setMischiefAlert(null);
+      mischiefTimerRef.current = null;
+    }, 2200);
+  }, []);
 
   useEffect(() => {
     return () => {
       if (finishTimerRef.current) window.clearTimeout(finishTimerRef.current);
+      if (mischiefTimerRef.current) window.clearTimeout(mischiefTimerRef.current);
     };
   }, []);
 
@@ -1331,6 +1439,8 @@ export const MultiplayerForestGame: React.FC<MultiplayerForestGameProps> = ({
             bgFailed={bgFailed}
             onBgError={() => setBgFailed(true)}
             finishedCount={finishedCount}
+            mischiefAlert={idx === playerCount - 1 ? mischiefAlert : null}
+            onLastPlayerMischief={idx < playerCount - 1 ? triggerLastPlayerMischief : undefined}
             onModalStateChange={handleModalStateChange}
             onFinish={handlePlayerFinish}
           />
